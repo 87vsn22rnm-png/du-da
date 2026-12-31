@@ -5,6 +5,8 @@
 - Không cần đăng nhập. Sổ nằm trên máy của người dùng, app không gửi dữ liệu đi đâu.
 - Không CDN, không theo dõi, không bước build. Chính sách CSP trong `index.html` chặn mọi kết nối ra ngoài.
 
+Bản TEST: https://87vsn22rnm-png.github.io/du-da/test/
+
 ## Cài lên điện thoại
 
 | Máy | Cách làm |

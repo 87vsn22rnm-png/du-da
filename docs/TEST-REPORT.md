@@ -37,6 +37,9 @@ PASS nghĩa là test tự động đã chạy và đạt trong môi trường tr
 
 Thêm: giao diện tối, không tràn ngang từ 320 đến 820 px ở cỡ chữ lớn nhất, không có yêu cầu nào ra ngoài, TEST và PROD tách sổ, sổ 10.000 giao dịch: đều PASS.
 
+## Trên địa chỉ TEST thật
+https://87vsn22rnm-png.github.io/du-da/test/, kiểm tra ngày 31/12/2026 bằng Chromium: mở app, ghi khoản chi, sao lưu, đủ điều kiện cài, mở lại khi mất mạng, không có yêu cầu nào ra ngoài. Mọi file đăng lên giống hệt mã nguồn. Đều PASS.
+
 ## NOT TESTED
 | Mục | Lý do |
 |---|---|
@@ -44,4 +47,3 @@ Thêm: giao diện tối, không tràn ngang từ 320 đến 820 px ở cỡ ch�
 | Android thật | không có thiết bị |
 | Cơ sở dữ liệu Claude thật | không đụng vào sổ đang dùng |
 | Mở file xuất bằng Microsoft Excel | không có Excel |
-| Địa chỉ GitHub Pages thật | chưa có repo |
