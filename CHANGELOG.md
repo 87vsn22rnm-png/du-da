@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.0.0 (bản TEST, chờ duyệt)
+## 2.0.0 (31/12/2026)
 **Mới**
 - Tên và giao diện Dư Dả, icon mới, chọn giao diện sáng, tối hoặc theo máy.
 - Tổng quan: tài sản ròng, tổng số dư, tiền khả dụng, tỷ lệ giữ lại, nhận xét từ dữ liệu, sắp đến hạn.
