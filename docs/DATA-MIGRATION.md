@@ -28,7 +28,7 @@
 - Trước khi khôi phục, app cho xem số giao dịch, hỏi lại, và tự giữ bản hiện tại ở "Bản lưu tự động".
 
 ## Chuyển sổ từ app trong Claude sang
-1. Trong app cũ: Cài đặt, Sao lưu ngay, lưu file.
+1. App trong Claude chỉ xuất được Excel, không có nút sao lưu JSON. Nhờ Claude đọc sổ của app đó và tạo file sao lưu `.json`. File này chứa số liệu thật: không đưa lên GitHub.
 2. Mở Dư Dả **bằng icon ngoài màn hình chính**.
 3. Ở màn hình đầu tiên chọn file, hoặc Cài đặt, Khôi phục. Kiểm tra số giao dịch rồi xác nhận.
 4. So số dư từng ví ở hai app trước khi ngừng dùng app cũ. Từ lúc đó hai sổ độc lập, không tự đồng bộ.
