@@ -11,6 +11,7 @@ const sums = async p => { await p.click('.nb button:has-text("Báo cáo")'); ret
 const undo = p => p.click('.toast button:has-text("Hoàn tác")'), openRow = async (p, n) => { await p.click('.nb button:has-text("Giao dịch")'); await p.locator('.row', {hasText: n}).first().click(); };
 const plan = async (p, n) => { await p.click('.nb button:has-text("Kế hoạch")'); await p.click(`.field .seg button:has-text("${n}")`); };
 const settings = async p => { await p.click('.nb button:has-text("Tổng quan")'); await p.click('[aria-label="Cài đặt"]'); };
+const bk = async p => { await p.click('text=Sao lưu ngay'); const g = p.locator('.sh.bk [role=switch]:has-text("Đặt mật khẩu")'); if (await g.getAttribute('aria-checked') === 'true') await g.click(); return dl(p, '.sh.bk .ft .btn'); };
 const dl = async (p, sel) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click(sel)]); const f = path.join(TMP, d.suggestedFilename()); await d.saveAs(f); return f; };
 
 T(1, 'Thêm, sửa, xóa khoản thu', async p => {
@@ -75,7 +76,7 @@ T(13, 'Số dư các ví khớp tính tay sau 60 thao tác ngẫu nhiên', async
 });
 let file;
 T(14, 'Sao lưu JSON: đủ giao dịch, ví, danh mục, cài đặt, hạn mức, nợ, định kỳ', async p => {
-  await add(p, 50000, 'Ăn uống'); await settings(p); file = await dl(p, 'text=Sao lưu ngay'); const o = JSON.parse(fs.readFileSync(file)); A.equal(o.schema, 2); A.equal(o.n, 1); A.deepEqual(o.docs, await docs(p)); for (const k of ['rec', 'bud', 'cats', 'set', 'debts']) A.ok(o.docs.cfg[k], k);
+  await add(p, 50000, 'Ăn uống'); await settings(p); file = await bk(p); const o = JSON.parse(fs.readFileSync(file)); A.equal(o.schema, 2); A.equal(o.n, 1); A.deepEqual(o.docs, await docs(p)); for (const k of ['rec', 'bud', 'cats', 'set', 'debts']) A.ok(o.docs.cfg[k], k);
 }, {docs: () => { const d = withRec(); Object.assign(d.cfg, {bud: {all: 5}, cats: {zz: {k: 'e', n: 'Riêng', i: 'pill', c: 1}}, set: {start: 1}, debts: {d1: {dir: 'lend', who: 'A', a: 9}}}); return d; }});
 T(15, 'Nhập bản sao lưu phiên bản 1', async p => {
   const f = path.join(TMP, 'v1.json'); fs.writeFileSync(f, JSON.stringify({app: 'so-thu-chi', v: 1, at: '2026-12-01T00:00:00Z', docs: {...seed(), 't2026-10': {tx: {a: {k: 'e', a: 200000, c: 'an', w: 'tm', d: '2026-10-05', n: 'Cũ'}}}}}));
@@ -108,7 +109,7 @@ T('17c', 'Hai cửa sổ: không ghi đè nhau', async (p, c, url) => {
 });
 T(18, 'Mất mạng (chế độ đồng bộ giả lập): giữ hàng chờ, có trong sao lưu, tự gửi lại', async p => {
   A.equal(await p.evaluate(() => !!srv.docs['data/users/u1/cfg']), true); await p.evaluate(() => localStorage.setItem('DOWN', 1)); await add(p, 50000, 'Ăn uống'); await p.waitForSelector('text=chưa đồng bộ được'); A.equal(await bal(p, 'Tiền mặt'), 950000);
-  await settings(p); const o = JSON.parse(fs.readFileSync(await dl(p, 'text=Sao lưu ngay'))); A.equal(o.n, 1); A.match(await p.textContent('.sh'), /1 thay đổi đã lưu trên máy này/); await p.click('text=Đóng');
+  await settings(p); const o = JSON.parse(fs.readFileSync(await bk(p))); A.equal(o.n, 1); A.match(await p.textContent('.sh'), /1 thay đổi đã lưu trên máy này/); await p.click('text=Đóng');
   await p.reload(); await p.waitForSelector('.row:has-text("Ăn uống")'); A.ok(await p.evaluate(() => localStorage.getItem('sotc-cho-data/users/u1'))); await p.evaluate(() => localStorage.removeItem('DOWN'));
   await p.waitForFunction(() => srv.docs['data/users/u1/t2026-12'], null, {timeout: 9000}); await p.waitForFunction(() => !localStorage.getItem('sotc-cho-data/users/u1'));
 }, {cloud: 1});
@@ -129,7 +130,7 @@ T(24, 'Khóa PIN: bật, băm, khóa lại, sai mã, tự khóa, tắt', async p
   await key('111111'); await p.waitForSelector('text=Mã không đúng'); await key('135790'); await p.waitForSelector('.nb');
   await p.clock.setFixedTime('2026-12-15T10:02:00'); await p.waitForSelector('.lock', {timeout: 8000}); for (let i = 0; i < 5; i++) { await key('222222'); await p.waitForFunction(() => !/Đang kiểm tra/.test(document.querySelector('.lock p').textContent) && !document.querySelector('.dots i.on')); }
   A.match(await p.textContent('.lock'), /30 giây/); await key('135790'); await p.waitForSelector('text=Thử lại sau'); await p.clock.setFixedTime('2026-12-15T10:03:00'); await key('135790'); await p.waitForSelector('.nb');
-  await settings(p); const o = fs.readFileSync(await dl(p, 'text=Sao lưu ngay'), 'utf8'); A.ok(!/khoa|310000/.test(o)); await p.click('text=Khóa bằng mã'); await p.click('text=Tắt khóa'); await key('135790'); await p.waitForSelector('text=Đã tắt khóa'); await p.reload(); await p.waitForSelector('.nb');
+  await settings(p); const o = fs.readFileSync(await bk(p), 'utf8'); A.ok(!/khoa|310000/.test(o)); await p.click('text=Khóa bằng mã'); await p.click('text=Tắt khóa'); await key('135790'); await p.waitForSelector('text=Đã tắt khóa'); await p.reload(); await p.waitForSelector('.nb');
 });
 T(25, 'Xuất Excel mở được, đủ sheet và số', async p => {
   await add(p, 50000, 'Ăn uống'); await settings(p); const f = await dl(p, 'text=Xuất ra Excel'); const r = require('child_process').execFileSync('python3', ['-I', '-c', 'import sys,openpyxl;w=openpyxl.load_workbook(sys.argv[1]);print(w.sheetnames,[c.value for c in w.worksheets[0][2]])', f]).toString(); A.match(r, /Giao dịch.*Theo tháng.*Ví/); A.match(r, /50000/);
@@ -153,7 +154,8 @@ T('CH', 'Bản TEST và bản chính cùng tên miền không dùng chung sổ h
   const q = await c.newPage(); await q.clock.setFixedTime(NOW); await q.goto(s.url + '/app/test/'); await q.waitForSelector('text=Bắt đầu ghi sổ'); await q.fill('#ob-tm', '7'); await q.click('text=Bắt đầu ghi sổ'); await q.evaluate(() => navigator.serviceWorker.ready); await q.waitForTimeout(400);
   await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); A.equal(await bal(p, 'Tiền mặt'), 1000000); A.equal((await docs(q, 'test-sotc-may')).cfg.wallets.tm.o, 7); A.equal((await p.evaluate(() => caches.keys())).length, 2);
 }, {own: 1});
-try { require('./e2e.v2')({T, A, fs, path, TMP, seed, save, cat, toast, add, bal, sums, undo, openRow, plan, settings, dl, pad, docs, txs, NOW}); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+try { require('./e2e.v2')({T, A, fs, path, TMP, seed, save, cat, toast, add, bal, sums, undo, openRow, plan, settings, dl, bk, pad, docs, txs, NOW}); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+try { require('./e2e.v21')({T, A, fs, path, TMP, seed, save, cat, toast, add, bal, sums, undo, openRow, plan, settings, dl, bk, pad, docs, txs, NOW}); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 
 /* a stand-in for the Claude database: same calls, kept in localStorage so that it survives a reload */
 const CLOUD = seed => { const s = window.srv = {docs: JSON.parse(localStorage.getItem('SRV') || 'null') || {'data/users/u1/cfg': seed.cfg}, l: []}; const fire = () => { localStorage.setItem('SRV', JSON.stringify(s.docs)); s.l.forEach(f => f()); }, gate = () => { if (s.down || localStorage.getItem('DOWN')) throw Object.assign(new Error('net'), {code: 'unavailable'}); if (s.deny) throw Object.assign(new Error('no'), {code: 'permission_denied'}); }, mg = (a, b) => { const o = {...a}; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && o[k] && typeof o[k] === 'object' ? mg(o[k], b[k]) : b[k]; return o; };

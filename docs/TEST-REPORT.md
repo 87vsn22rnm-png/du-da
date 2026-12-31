@@ -1,4 +1,20 @@
-# Báo cáo kiểm thử 2.0.0
+# Báo cáo kiểm thử
+
+## 2.1.0
+19/19 test tính toán, 49/49 test trên app, cùng môi trường như bên dưới. Toàn bộ 28 mục của 2.0.0 chạy lại đều PASS.
+
+| Mục mới | Kết quả |
+|---|---|
+| Ghi nhanh: số tiền, danh mục, ngày, ví, không ghi đè lựa chọn của người dùng | PASS |
+| Khoản hay ghi theo giờ | PASS |
+| Sao lưu có mật khẩu: mã hóa, sai mật khẩu, file bị sửa, khôi phục đủ | PASS |
+| Nhắc sao lưu theo chu kỳ | PASS |
+| File lịch: quy tắc lặp đọc bằng thư viện độc lập, ngày 31 | PASS |
+| Nâng cấp từ V1.0 và V2.0 đã cài, sổ còn nguyên | PASS |
+| Thêm file vào Lịch trên iPhone, Android | NOT TESTED |
+| Bảng Chia sẻ và thời gian mã hóa trên điện thoại thật | NOT TESTED |
+
+## 2.0.0
 
 Môi trường: Chromium qua Playwright, giả lập iPhone 13, máy chủ cục bộ. Kết quả: 15/15 test tính toán, 42/42 test trên app.
 

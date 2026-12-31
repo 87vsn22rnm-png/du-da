@@ -20,6 +20,12 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.1**
+- [ ] Bấm dấu cộng, gõ "cà phê 35k hôm qua" vào ô ghi chú, bấm Xong rồi Lưu. Đúng số tiền, mục Cà phê, ngày hôm qua.
+- [ ] Thử nút micro trên bàn phím: đọc "đổ xăng năm mươi nghìn", xem số tiền có đúng không.
+- [ ] Sao lưu có mật khẩu vào iCloud hoặc Google Drive. Khôi phục: sai mật khẩu bị báo lỗi, đúng thì đủ khoản.
+- [ ] Kế hoạch, Định kỳ, Nhắc bằng lịch: tạo file, mở file, các khoản hiện trong Lịch đúng ngày.
+
 **An toàn**
 - [ ] Sao lưu ngay, lưu vào Tệp. Xóa sổ. Khôi phục từ file. Số dư như trước.
 - [ ] Bật PIN, khóa máy một lúc, mở lại phải nhập mã. Tắt PIN.

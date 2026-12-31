@@ -60,3 +60,30 @@ test('insights: only what the numbers show', () => {
   const e = (c, a) => ({k: 'e', c, a}), l = C.insights({...base, now: [e('an', 560000), e('mua', 850000), {k: 'i', c: 'l', a: 110}], prev: [e('an', 500000), {k: 'i', c: 'l', a: 100}], limits: {mua: 1000000}, dueSoon: 2, last: {i: 100, e: 80}, last2: {i: 100, e: 50}}).map(x => x.text).join('\n');
   A.match(l, /mua đã dùng 85%/); A.match(l, /Chi an tăng 12%/); A.match(l, /Thu nhập tăng 10%/); A.match(l, /2 khoản đến hạn/); A.match(l, /giữ lại 20%.*thấp hơn mức 50%/);
 });
+const amt = s => C.readAmounts(s).map(x => x.v);
+test('quick: amounts', () => {
+  for (const [s, v] of [['cà phê 35k', 35000], ['35k cà phê', 35000], ['xăng 50 nghìn', 50000], ['cơm 45 ngàn đồng', 45000], ['Cà phê 35.000 đ', 35000], ['Cà phê 35,000', 35000], ['cơm 35.000đ', 35000], ['tv 1tr2', 1200000], ['1tr250', 1250000], ['tủ 1,5tr', 1500000], ['2 triệu rưỡi', 2500000], ['nhà 1.5 tỷ', 1500000000], ['lương 15000000', 15000000], ['ghế 1.250k', 1250000], ['vé 120.5k', 120500], ['lì xì tết 2026 500k', 500000], ['15.000.000', 15000000]]) A.deepEqual(amt(s), [v], s);
+  for (const s of ['mua 2 vé', 'tết 2026', 'iphone 15', 'chạy 5km', 'gọi 0901234567', '3 kg cam', 'phòng 1204', 'wifi 4g', '4K8', 'ngày 12/12/2026', '1.2.3', '12.34']) A.deepEqual(amt(s), [], s);
+  A.deepEqual(amt('cơm 35k nước 10k'), [35000, 10000]);
+});
+const QC = [{id: 'an', n: 'Ăn uống', k: 'e'}, {id: 'cho', n: 'Đi chợ', k: 'e'}, {id: 'cf', n: 'Cà phê', k: 'e'}, {id: 'xe', n: 'Đi lại', k: 'e'}, {id: 'khoe', n: 'Sức khỏe', k: 'e'}, {id: 'khac', n: 'Chi khác', k: 'e'}, {id: 'gd', n: 'Gia đình', k: 'e'}, {id: 'u1', n: 'Cây cảnh', k: 'e'}, {id: 'nuoi', n: 'Nhậu', k: 'e', x: true}, {id: 'luong', n: 'Lương', k: 'i'}];
+const Q = (s, o = {}) => C.readQuick(s, {cats: QC, wallets: [{id: 'mm', n: 'MoMo', t: 'app'}, {id: 'tm', n: 'Tiền mặt', t: 'cash'}], txs: [], today: '2026-12-15', k: 'e', ...o});
+test('quick: category, day, wallet and note', () => {
+  A.deepEqual(Q('cà phê 35k'), {many: false, a: 35000, n: 'cà phê', c: 'cf', k: 'e'}); A.deepEqual(Q('ca phe 35k hom qua bang momo'), {many: false, a: 35000, d: '2026-12-14', n: 'ca phe bang momo', w: 'mm', c: 'cf', k: 'e'});
+  A.equal(Q('đổ xăng 50k').c, 'xe'); A.equal(Q('thuốc 80k').c, 'khoe'); A.equal(Q('thuốc lá 30k').c, 'khac'); A.equal(Q('đi chợ 200k').c, 'cho'); A.equal(Q('cây cảnh 90k').c, 'u1');
+  A.equal(Q('cho mẹ 500k').c, undefined); A.equal(Q('cho me 500k').c, undefined); A.equal(Q('chợ 200k').c, 'cho'); A.equal(Q('nhậu 200k').c, 'an'); A.equal(Q('abc xyz').c, undefined);
+  A.deepEqual([Q('lương 15tr').c, Q('lương 15tr').k], ['luong', 'i']); A.equal(Q('lương cho cô giúp việc 5tr').c, undefined);
+  A.deepEqual([Q('cơm 35k nước 10k').a, Q('cơm 35k nước 10k').many], [undefined, true]); A.equal(Q('35k').n, ''); A.equal(Q('cà phê'.normalize('NFD') + ' 35k').c, 'cf');
+  A.equal(Q('cà phê 35k', {txs: [{k: 'e', c: 'gd', n: 'Cà phê', a: 1}]}).c, 'gd');
+});
+test('sealed backup: round trip, wrong password, damage, limits', async () => {
+  const text = C.makeBackup({cfg: {started: true}, 't2026-12': {tx: {a: {k: 'e', a: 1000, c: 'an', w: 'tm', d: '2026-12-01', n: 'Bí mật ' + 'x'.repeat(200000)}}}}, '2.1.0'), s = await C.sealBackup(text, 'mật khẩu 1'), o = C.sealed(s);
+  A.ok(!s.includes('Bí mật') && !s.includes('2026-12')); A.equal(await C.openBackup(o, 'mật khẩu 1'.normalize('NFD')), text); await A.rejects(C.openBackup(o, 'mat khau 1'), /Mật khẩu không đúng/);
+  await A.rejects(C.openBackup({...o, data: o.data.slice(0, 40) + (o.data[40] === 'A' ? 'B' : 'A') + o.data.slice(41)}, 'mật khẩu 1'), /không đúng/); await A.rejects(C.openBackup({...o, iter: 1e9}, 'x'), /hỏng/); await A.rejects(C.openBackup({...o, enc: 2}, 'x'), /mới hơn/);
+  A.notEqual(C.sealed(await C.sealBackup(text, 'mật khẩu 1')).iv, o.iv); A.equal(C.sealed(text), null); A.equal(C.sealed('xx'), null); A.throws(() => C.readBackup(s), /không phải/);
+});
+test('calendar: rules, folding, escapes', () => {
+  const s = C.makeIcs([{id: 'a', name: 'Tiền nhà, điện; nước', d: '2027-02-28', f: 'm', dd: 31, a: 3500000}, {id: 'b', name: 'Netflix', d: '2027-01-05', f: 'm'}, {id: 'c', name: 'N'.repeat(30) + 'ắ'.repeat(40), d: '2027-01-31'}, {id: 'd', name: 'Y', d: '2028-02-29', f: 'y'}, {id: 'e', name: 'W', d: '2027-01-05', f: 'w'}], {before: 1, now: new Date('2026-12-31T00:00:00Z')});
+  A.match(s, /RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1\r\n/); A.match(s, /RRULE:FREQ=MONTHLY;BYMONTHDAY=5\r\n/); A.match(s, /BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1/); A.match(s, /SUMMARY:Tiền nhà\\, điện\\; nước: 3\.500\.000 đ/); A.match(s, /TRIGGER:-PT15H/); A.match(s, /DTEND;VALUE=DATE:20270201/);
+  A.ok(s.split('\r\n').every(l => Buffer.byteLength(l) <= 75)); A.ok(s.replace(/\r\n /g, '').includes('ắ'.repeat(40))); A.ok(!/[^\r]\n/.test(s)); A.match(C.makeIcs([{id: 'a', name: 'x', d: '2027-01-01'}]), /TRIGGER:PT9H/);
+});

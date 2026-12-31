@@ -16,7 +16,7 @@ Bản TEST: https://87vsn22rnm-png.github.io/du-da/test/
 | iPhone | Mở địa chỉ app bằng Safari, bấm Chia sẻ, chọn "Thêm vào MH chính". Từ đó chỉ mở app bằng icon: Safari và icon giữ hai sổ riêng. |
 | Android | Mở bằng Chrome, menu ba chấm, "Cài đặt ứng dụng". |
 
-Sao lưu đều đặn ở **Cài đặt, Sao lưu ngay**. File sao lưu chưa mã hóa, nên cất ở nơi riêng tư.
+Sao lưu đều đặn ở **Cài đặt, Sao lưu ngay**. Nên đặt mật khẩu cho file. Quên mật khẩu thì không mở lại được.
 
 ## Mã nguồn
 

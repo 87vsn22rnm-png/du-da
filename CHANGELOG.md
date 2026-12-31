@@ -1,5 +1,16 @@
 # Các phiên bản
 
+## 2.1.0 (bản TEST, chờ duyệt)
+**Mới**
+- Ghi nhanh: gõ "cà phê 35k hôm qua" ở ô ghi chú, app tự điền số tiền, danh mục, ngày. Ưu tiên danh mục người dùng từng chọn cho cùng ghi chú.
+- Khoản hay ghi được xếp theo giờ trong ngày.
+- File sao lưu có mật khẩu (AES-256-GCM). Vẫn chọn được file không mật khẩu.
+- Chọn chu kỳ nhắc sao lưu. Chỉ nhắc khi có khoản mới.
+- Tạo file lịch để điện thoại nhắc khoản định kỳ, hạn trả thẻ, hẹn nợ.
+
+**Đổi**
+- Bấm số ngay sau khi app tự điền thì thay số cũ.
+
 ## 2.0.0 (31/12/2026)
 **Mới**
 - Tên và giao diện Dư Dả, icon mới, chọn giao diện sáng, tối hoặc theo máy.

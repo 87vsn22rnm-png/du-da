@@ -1,5 +1,5 @@
 const {html, render, useEffect} = htmPreact;
-const VER = '2.0.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.1.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -245,7 +245,9 @@ const listOf = ym => D.per[ym] || [];
 const catList = k => Object.values(D.cats).filter(c => c.k === k && !c.x).sort((a, b) => (a.s || 99) - (b.s || 99));
 const lastW = k => { const t = D.tx.filter(t => t.k === k && wal(t.w) && !wal(t.w).x && wal(t.w).t !== 'saving').sort((a, b) => (b.s || 0) - (a.s || 0))[0]; return t?.w || D.cash.find(w => !w.x)?.id || ''; };
 const loanW = d => { const t = d && (D.paid[d.id] || []).find(t => wal(t.w)); return t ? t.w : (D.cash.find(w => w.t === 'bank' && !w.x)?.id || lastW('e')); };
-const often = k => { const m = {}, from = addD(today(), -120); for (const t of D.tx) { if (t.d < from) break; if (t.k !== k || !D.cats[t.c] || D.cats[t.c].x) continue; (m[`${t.c}|${t.n}|${t.a}`] ||= {n: 0, t}).n++; } return Object.values(m).filter(x => x.n > 1).sort((a, b) => b.n - a.n).slice(0, 8).map(x => x.t); };
+/* what is often recorded, with what is usual around this time of day first (only entries written on their own day tell the hour) */
+const near = t => { if (!t.s) return false; const d = new Date(t.s); if (iso(d) !== t.d) return false; const h = Math.abs(d.getHours() * 60 + d.getMinutes() - (n => n.getHours() * 60 + n.getMinutes())(new Date())); return Math.min(h, 1440 - h) <= 90; };
+const often = k => { const m = {}, from = addD(today(), -120); for (const t of D.tx) { if (t.d < from) break; if (t.k !== k || !D.cats[t.c] || D.cats[t.c].x) continue; const x = m[`${t.c}|${t.n}|${t.a}`] ||= {n: 0, v: 0, t}; x.n++; x.v += near(t) ? 3 : 1; } return Object.values(m).filter(x => x.n > 1).sort((a, b) => b.v - a.v).slice(0, 8).map(x => x.t); };
 /* The earlier period to compare with: its same first days while the current one is still running. */
 const before = ym => { const p = addM(ym, -1), all = listOf(p); if (ym !== cur()) return {all, part: false}; const cut = addD(range(p)[0], days(range(ym)[0], today())); return cut >= range(p)[1] ? {all, part: false} : {all: all.filter(t => t.d <= cut), part: true}; };
 
@@ -364,7 +366,7 @@ const press = k => {
   else if (k === '=') { const r = calc(q); if (!isSum(q)) return; if (r === null || r < 0) return setF({err: badSum(f)}); q = String(Math.round(r)); if (q === '0') q = ''; eq = 1; }
   else if (/[-+*/]/.test(k)) { if (!q) return; q = q.replace(/[-+*/.]+$/, '') + k; }
   else if (k === '.') { if (last.includes('.')) return; q += last ? '.' : '0.'; }
-  else if (f.eq && k !== '000') q = k; /* a digit after = starts a new number; 000 still turns 75 into 75.000 */
+  else if ((f.eq || f.auto) && k !== '000') q = k; /* a digit after = starts a new number; 000 still turns 75 into 75.000 */
   else if (last === '' || last === '0') { if (k === '000') return; q = q.slice(0, q.length - last.length) + k; }
   else if (last.includes('.') ? last.split('.')[1].length + k.length > 4 : last.length + k.length > 12) return;
   else q += k;
@@ -560,7 +562,7 @@ const RecRow = ({r}) => html`<button type="button" class="row" style=${r.off ? '
 function Recs() {
   const subs = D.rec.filter(r => r.sub), rest = D.rec.filter(r => !r.sub), m = monthly(subs), on = subs.filter(r => !r.off).length;
   return html`${D.rec.length > 0 && html`<section class="sec two"><div class="zone"><span class="dim">Chi cố định</span><${Fig} two n=${monthly(D.rec.filter(r => r.k === 'e'))} /><span class="dim">mỗi tháng</span></div><div class="zone"><span class="dim">Thu cố định</span><${Fig} two n=${monthly(D.rec.filter(r => r.k === 'i'))} /><span class="dim">mỗi tháng</span></div></section>`}
-  <section class="sec"><button type="button" class="zone ask" onClick=${() => push('fore', {n: 30})}><${Tile} i="chart-line-up" c="0" /><span class="tx"><b>Dự báo dòng tiền</b><span>30, 60, 90 ngày tới</span></span><${Ic} n="b-caret-right" /></button></section>
+  <section class="sec"><button type="button" class="zone ask" onClick=${() => push('fore', {n: 30})}><${Tile} i="chart-line-up" c="0" /><span class="tx"><b>Dự báo dòng tiền</b><span>30, 60, 90 ngày tới</span></span><${Ic} n="b-caret-right" /></button>${D.rec.length > 0 && html`<br /><button type="button" class="btn s" onClick=${() => push('cal')}><${Ic} n="r-calendar-check" />Nhắc bằng lịch điện thoại</button>`}</section>
   <section class="sec"><${Hd} t="Dịch vụ đăng ký" a="Thêm" on=${() => push('rec', {k: 'e', a: 0, c: '', w: lastW('e'), n: '', f: 'm', next: today(), sub: true})} />
     ${subs.length ? html`<p class="dim">${on} đang dùng${subs.length - on ? `, ${subs.length - on} tạm dừng` : ''}. Khoảng ${vnd(m)} mỗi tháng, ${vnd(m * 12)} mỗi năm.</p><div>${subs.map(r => html`<${RecRow} r=${r} />`)}</div>` : html`<p class="dim">Netflix, Spotify, iCloud, Internet… ghi vào đây để biết mỗi năm tốn bao nhiêu.</p>`}</section>
   <section class="sec"><${Hd} t="Thu chi định kỳ" a="Thêm" on=${() => push('rec', {k: 'e', a: 0, c: '', w: lastW('e'), n: '', f: 'm', next: today()})} />${rest.length ? html`<div>${rest.map(r => html`<${RecRow} r=${r} />`)}</div>` : html`<div class="empty"><b>Chưa có khoản định kỳ</b>Thêm lương, tiền nhà, điện nước, học phí. Gần đến hạn, khoản đó hiện ở trang Tổng quan, bấm Ghi là vào sổ.</div>`}</section>`;
@@ -591,11 +593,22 @@ const fill = (f, a) => !typed(f) || f.auto ? {a: a || 0, q: undefined, eq: 0, au
 const owers = dir => D.debts.filter(d => d.left && d.dir === dir);
 const pickMode = m => { const f = top().f, l = LM[m].pay ? owers(LM[m].dir) : [], d = l.length === 1 ? l[0] : null; setF({m, b: d?.id || '', sep: 0, ...(d ? {w: loanW(d)} : {}), ...fill(f, d?.left)}); };
 const people = like => { const m = new Map(), q = plain(like).trim(); for (const d of [...D.debts].reverse()) { const k = plain(d.who).trim(); if (!m.has(k) && k !== q && k.includes(q)) m.set(k, d.who); } return [...m.values()].slice(0, 8); };
+/* Typing "cà phê 35k" fills the amount, category, day and wallet. What was set by hand is never changed: qc, qd, qw hold what this filled in. */
+const quick = n => {
+  const f = top().f; if (f.old || f.rec || (f.k !== 'e' && f.k !== 'i')) return setF({n});
+  const q = Core.readQuick(n, {cats: Object.values(D.cats), wallets: D.wal, txs: D.tx, today: today(), k: f.k}), o = {n, many: q.many && !typed(f)};
+  if (q.a) Object.assign(o, fill(f, q.a), {nq: !typed(f) || f.auto ? 1 : 0}); else if (f.nq) Object.assign(o, fill(f, 0), {nq: 0});
+  const free = !f.c || f.c === f.qc; if (free) { if (q.c) Object.assign(o, {c: q.c, qc: q.c}, q.k !== f.k ? {k: q.k, w: f.w === lastW(f.k) ? lastW(q.k) : f.w} : {}); else if (f.qc) Object.assign(o, {c: '', qc: ''}); }
+  if (q.d && (!f.d || f.d === f.qd)) { const d = q.d === today() ? '' : q.d; Object.assign(o, {d, qd: d}); } else if (!q.d && f.qd && f.d === f.qd) Object.assign(o, {d: '', qd: ''});
+  if (q.w && (!f.w0 || f.w === f.w0)) Object.assign(o, {w: q.w, w0: q.w}); setF(o);
+};
+/* leaving the field: what was read moves out of the note */
+const quickEnd = () => { const f = top()?.f; if (!f) return; const o = {kb: 0}; if (!f.old && !f.rec && (f.k === 'e' || f.k === 'i') && (f.nq || f.qd)) { const q = Core.readQuick(f.n, {cats: [], wallets: [], txs: [], today: today(), k: f.k}); if (!f.nq === !q.a) Object.assign(o, {n: q.n, nq: 0, qd: ''}); } setF(o); };
 X.tx = ({f}) => {
   useEffect(() => { const kd = e => { if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input,select')) return; const k = keyOf(e); if (k) { e.preventDefault(); press(k); } else if (e.key === 'Enter' && !e.target.matches?.('button')) saveTx(); }; addEventListener('keydown', kd); return () => removeEventListener('keydown', kd); }, []);
   const io = f.k === 'e' || f.k === 'i', M = f.k === 'x' && LM[f.m], q = typed(f), sum = isSum(q), s = sg(f.a), of = !q && !f.old && io ? often(f.k) : [], many = D.wal.filter(w => !w.x).length > 1;
   const kind = k => {
-    const clear = f.auto ? fill(f, 0) : {};
+    const clear = f.auto && f.k === 'x' ? fill(f, 0) : {};
     if (k === 't') { const c = D.wal.filter(w => !w.x); setF({k, ...clear, w: c.find(w => w.t === 'bank')?.id || c[0].id, to: c.find(w => w.t === 'cash')?.id || c[1].id}); }
     else if (k === 'x') setF({k, c: '', m: 'lend', b: '', sep: 0, who: f.who || '', due: f.due || '', w: loanW()});
     else setF({k, ...clear, c: '', w: wal(f.w)?.t === 'saving' || !f.w ? lastW(k) : f.w});
@@ -603,16 +616,16 @@ X.tx = ({f}) => {
   const typing = {onFocus: () => setF({kb: 1}), onBlur: () => setF({kb: 0}), onKeyDown: e => e.key === 'Enter' && e.target.blur()};
   const wc = (key, all, none, lead) => html`<label class="chip">${lead && html`<em>${lead}</em>`}<${Ic} n=${'i-' + (wal(f[key]) ? wIcon(wal(f[key]))[1] : 'wallet')} /><span>${wName(f[key])}</span><${Ic} n="b-caret-down" c="cd" /><select id=${'tx-' + key} aria-label=${lead ? `${lead} ví` : M ? (M.o < 0 ? 'Lấy từ ví' : 'Tiền vào ví') : 'Ví'} value=${f[key]} onChange=${e => setF({[key]: e.target.value})}>${none && html`<option value="" selected=${!f[key]}>Không tính vào ví</option>`}${D.wal.filter(w => (!w.x || w.id === f[key]) && (all || w.t !== 'saving' || w.id === f[key])).map(w => html`<option value=${w.id} selected=${w.id === f[key]}>${w.n} (${vnd(D.bal[w.id])})</option>`)}</select></label>`;
   const dc = html`<label class="chip"><${Ic} n="r-calendar-blank" /><span>${f.d ? (Math.abs(days(f.d, today())) < 2 ? dLabel(f.d) : `${['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][toD(f.d).getDay()]}, ${dm(f.d)}`) : 'Hôm nay'}</span><${Ic} n="b-caret-down" c="cd" /><input id="tx-d" type="date" aria-label="Ngày" value=${f.d || today()} onChange=${e => setF({d: e.target.value === today() && !f.old ? '' : e.target.value || f.d})} /></label>`;
-  const note = html`<input id="tx-n" class="note" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="Ghi chú, không bắt buộc" aria-label="Ghi chú" value=${f.n} onInput=${e => setF({n: e.target.value})} ...${typing} />`;
+  const note = html`<input id="tx-n" class="note" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder=${io && !f.old && !f.rec ? 'Gõ nhanh: cà phê 35k' : 'Ghi chú, không bắt buộc'} aria-label="Ghi chú" value=${f.n} onInput=${e => quick(e.target.value)} ...${typing} onBlur=${quickEnd} />`;
   return html`<div class="shh"><button type="button" onClick=${pop}>Hủy</button>
     ${f.old && M ? html`<h2>${M.t}</h2>` : html`<${Seg} label="Loại" v=${f.k} on=${kind} opts=${[['e', 'Chi'], ['i', 'Thu'], ...(many || f.k === 't' ? [['t', 'Chuyển ví']] : []), ...(f.old ? [] : [['x', 'Vay nợ']])]} />`}
     ${f.old ? html`<button type="button" class="ib" aria-label="Xóa khoản này" onClick=${dropTx}><${Ic} n="r-trash" /></button>` : html`<span></span>`}</div>
   <div class="amt"><output class=${q ? '' : 'z'} style=${fit(s + ' đ', 3, 132)} aria-label="Số tiền">${s} <small>đ</small></output>
     ${q && html`<button type="button" class="ib clr" aria-label="Xóa hết số" onClick=${() => press('C')}><${Ic} n="b-x" /></button>`}
-    <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.a ? words(f.a) : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({a: t.a, q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${brief(t.a)}</button>`)}</div>` : 'Bấm số bên dưới'}</div></div>
+    <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.a ? words(f.a) : f.many ? 'Thấy nhiều số tiền, bấm số cần ghi' : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({a: t.a, q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${brief(t.a)}</button>`)}</div>` : 'Bấm số bên dưới'}</div></div>
   <div class="bd">${f.k === 't' ? html`<div class="mv">${wc('w', 1, 0, 'Từ')}${wc('to', 1, 0, 'Sang')}<button type="button" class="swap" aria-label="Đổi chiều chuyển" onClick=${() => setF({w: f.to, to: f.w})}><${Ic} n="b-arrows-down-up" /></button></div><div class="det" style="grid-template-columns:1fr">${dc}</div>${note}`
     : M ? html`${f.old ? html`<p style="font-weight:600;padding:2px 2px 10px">${title(f.old)}</p>` : html`<${LoanWho} f=${f} typing=${typing} />`}<div class="det">${wc('w', 0, 1)}${dc}</div>${!f.old && !M.pay && html`<${LoanDue} f=${f} />`}${note}`
-    : html`<div class="det">${wc('w')}${dc}</div>${note}<div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
+    : html`<div class="det">${wc('w')}${dc}</div>${note}<div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id, qc: ''})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
   ${!f.kb && html`<div class="pad field">${PAD.map(k => k === 'ok' ? html`<button type="button" class="ok" onClick=${saveTx}>Lưu</button>` : html`<button type="button" class=${OPS[k] && k !== '.' ? 'op' : k === '000' ? 'ooo' : ''} aria-label=${OPS[k]?.[1] || k} onClick=${() => press(k)}>${OPS[k]?.[0] ? html`<${Ic} n=${OPS[k][0]} />` : k === '.' ? ',' : k}</button>`)}</div>`}`;
 };
 /* vay nợ trong bảng nhập: loại, rồi tên người (vay mới) hoặc người đang nợ (thu, trả) */
@@ -806,17 +819,64 @@ const DL = {async save({filename, data}) {
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }};
-/* backup: every document of the ledger, what still waits to be sent included, in one JSON file */
-async function backup() {
-  const docs = live(), n = Core.countTx(docs), data = new Blob([Core.makeBackup(docs, VER)], {type: 'application/json'});
-  try { await DL.save({filename: `${FILE}-sao-luu-${today()}.json`, data}); ls.set('sotc-luu', Date.now()); setF({bk: `Đã sao lưu ${n} khoản`}); return true; }
-  catch (e) { setF({bk: e?.code === 'declined' ? 'Đã hủy, chưa sao lưu' : 'Chưa sao lưu được, thử lại'}); return false; }
-}
+/* Backup: every document of the ledger, what still waits to be sent included, in one file. With a password the whole file is encrypted.
+   The password is never kept; only a salted hash is, so that a slip of the finger is caught before it locks a file. */
+const saved = f => { ls.set('sotc-luu', Date.now()); const n = f.n; pop(); if (top()) setF({bk: `Đã sao lưu ${n} khoản`}); say(`Đã sao lưu ${n} khoản.`); };
+const later = e => e?.code === 'declined' ? 'Đã hủy, chưa sao lưu' : 'Chưa sao lưu được, thử lại';
+const NEW = () => { const last = ls.get('sotc-luu') || 0; return D.tx.filter(t => (t.s || 0) > last).length; };
+const EVERY = [['7', 'Mỗi tuần'], ['14', 'Mỗi hai tuần'], ['30', 'Mỗi tháng'], ['0', 'Không nhắc']], every = () => ls.get('sotc-nhac') ?? 14;
+X.bk = ({f}) => {
+  const old = ls.get('sotc-mk'), sec = f.sec ?? ls.get('sotc-bk') ?? true, first = sec && (!old || f.renew);
+  const put = async (name, text) => { const n = f.n0; try { await DL.save({filename: name, data: new Blob([text], {type: 'application/json'})}); saved({n}); } catch (e) { setF({err: later(e)}); } };
+  const plainOne = async () => { const docs = live(), n = Core.countTx(docs); try { await DL.save({filename: `${FILE}-sao-luu-${today()}.json`, data: new Blob([Core.makeBackup(docs, VER)], {type: 'application/json'})}); ls.set('sotc-bk', false); saved({n}); } catch (e) { setF({err: later(e)}); } };
+  const make = async () => {
+    const p = f.p || ''; if (first && p.length < 8) return setF({err: 'Mật khẩu cần ít nhất 8 ký tự'}); if (first && p !== f.p2) return setF({err: 'Hai lần nhập không giống nhau'}); if (!p) return setF({err: 'Nhập mật khẩu trước'});
+    setF({busy: 1}); const back = o => top()?.t === 'bk' && setF({busy: 0, ...o});
+    try {
+      if (!first && await hashPin(p.normalize('NFC'), un64(old.s), old.n) !== old.h) return back({err: 'Khác với mật khẩu lần trước. Nếu muốn dùng mật khẩu mới, bấm Đổi mật khẩu'});
+      const docs = live(), text = await Core.sealBackup(Core.makeBackup(docs, VER), p); if (await Core.openBackup(Core.sealed(text), p) == null) throw 0;
+      let keep = null; if (first) { const s = crypto.getRandomValues(new Uint8Array(16)), n = 310000; keep = {s: b64(s), n, h: await hashPin(p.normalize('NFC'), s, n)}; }
+      back({p: '', p2: '', file: text, keep, n0: Core.countTx(docs)});
+    } catch { back({err: 'Trình duyệt này không tạo được file có mật khẩu'}); }
+  };
+  const out = () => { if (f.keep) ls.set('sotc-mk', f.keep); ls.set('sotc-bk', true); put(`${FILE}-sao-luu-${today()}-co-mat-khau.json`, f.file); };
+  return html`<${Sheet} t="Sao lưu" foot=${f.file ? html`<${Save} t="Lưu file" on=${out} />` : sec ? html`<${Save} t=${f.busy ? 'Đang mã hóa…' : 'Tạo file sao lưu'} off=${f.busy} on=${make} />` : html`<${Save} t="Lưu file" on=${plainOne} />`}>
+    ${f.file ? html`<div class="zone"><b>File đã sẵn sàng</b><p>${f.n0} khoản, đã mã hóa bằng mật khẩu. Bấm Lưu file rồi chọn nơi cất, ví dụ iCloud Drive hoặc Google Drive.</p></div>` : html`
+    <${Tog} t="Đặt mật khẩu cho file" v=${sec} on=${sec => setF({sec, err: ''})} />
+    ${sec ? html`<form onSubmit=${e => { e.preventDefault(); if (!f.busy) make(); }}><${Pass} id="k-p" label=${first ? 'Mật khẩu mới, ít nhất 8 ký tự' : 'Mật khẩu sao lưu'} v=${f.p} on=${p => setF({p, err: ''})} show=${f.see} auto=${first ? 'new-password' : 'current-password'} />
+      ${first && html`<${Pass} id="k-p2" label="Nhập lại mật khẩu" v=${f.p2} on=${p2 => setF({p2, err: ''})} show=${f.see} auto="new-password" />`}<button type="submit" hidden></button></form>
+      <${Tog} t="Hiện mật khẩu" v=${f.see} on=${see => setF({see})} />
+      <p style="padding:12px 0"><b>Quên mật khẩu thì không ai mở lại được file</b>, kể cả người làm app. Nên ghi vào ứng dụng quản lý mật khẩu.</p>
+      ${old && !f.renew && html`<button type="button" class="lnk" onClick=${() => setF({renew: 1, p: '', p2: '', err: ''})}>Đổi mật khẩu</button>`}${f.renew && html`<p class="dim">Các file cũ vẫn mở bằng mật khẩu cũ.</p>`}`
+      : html`<p class="cwarn" style="padding:12px 0;font-weight:600">Ai có file này cũng đọc được toàn bộ sổ.</p>`}`}
+    <div style="padding-top:14px"><${Pick} id="k-e" label="Nhắc sao lưu" v=${String(every())} on=${v => { ls.set('sotc-nhac', +v); paint(); }} opts=${EVERY} /></div>
+    <p class="dim">${ls.get('sotc-luu') ? `Lần gần nhất ${when(ls.get('sotc-luu'))}, có ${NEW()} khoản ghi sau đó.` : 'Chưa sao lưu lần nào.'}</p><//>`;
+};
+const Pass = ({id, label, v, on, show, auto}) => html`<div class="fld"><label for=${id}>${label}</label><input id=${id} class="inp" type=${show ? 'text' : 'password'} autocomplete=${auto} autocapitalize="off" autocorrect="off" spellcheck=${false} maxlength="200" value=${v || ''} onInput=${e => on(e.target.value)} /></div>`;
 async function pickBackup(e) {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   const bad = m => S.sheets.length ? setF({rs: m}) : say(m);
-  try { if (file.size > 3e7) throw new Error('File quá lớn'); push('rest', {...Core.readBackup(await file.text())}); } catch (x) { bad(x.message); }
+  try { if (file.size > 3e7) throw new Error('File quá lớn'); const text = await file.text(), o = Core.sealed(text); o ? push('open', {o}) : push('rest', {...Core.readBackup(text)}); } catch (x) { bad(x.message); }
 }
+X.open = ({f}) => {
+  const run = async () => { if (!f.p) return setF({err: 'Nhập mật khẩu của file'}); setF({busy: 1}); let d, err; try { d = Core.readBackup(await Core.openBackup(f.o, f.p)); } catch (x) { err = x.message; }
+    if (top()?.f.o !== f.o) return; if (err) return setF({busy: 0, err}); S.sheets = S.sheets.slice(0, -1); push('rest', d); };
+  return html`<${Sheet} t="Mở file sao lưu" left="Quay lại" foot=${html`<${Save} t=${f.busy ? 'Đang mở…' : 'Mở file'} off=${f.busy} on=${run} />`}><p style="padding-bottom:14px">File này có mật khẩu. Nhập mật khẩu đã đặt lúc sao lưu.</p><form onSubmit=${e => { e.preventDefault(); if (!f.busy) run(); }}><${Pass} id="k-o" label="Mật khẩu" v=${f.p} on=${p => setF({p, err: ''})} show=${f.see} auto="current-password" /><button type="submit" hidden></button></form><${Tog} t="Hiện mật khẩu" v=${f.see} on=${see => setF({see})} /><//>`;
+};
+/* calendar file: the phone's own calendar does the reminding, also while the app is closed */
+const nextPay = k => { if (!k.pd) return null; const ym = today().slice(0, 7), d = Core.onDay(ym, k.pd); return d >= today() ? d : Core.onDay(addM(ym, 1), k.pd); };
+const calList = () => [...D.rec.filter(r => !r.off).map(r => ({id: 'dk-' + r.id, name: r.n || cat(r.c).n, d: r.next, f: r.f, dd: r.dd, a: r.a})), ...D.cards.filter(k => k.pd).map(k => ({id: 'the-' + k.id, name: `Trả thẻ ${k.n}`, d: nextPay(k), f: 'm', dd: k.pd, a: 0})),
+  ...D.debts.filter(x => x.left && x.due && x.due >= today()).map(x => ({id: 'no-' + x.id, name: x.dir === 'lend' ? `Thu nợ ${x.who}` : `Trả nợ ${x.who}`, d: x.due, f: '', a: x.left}))].sort((a, b) => a.d < b.d ? -1 : 1);
+X.cal = ({f}) => {
+  const all = calList(), no = f.no || {}, l = all.filter(x => !no[x.id]), run = async () => { try { await DL.save({filename: `${FILE}-lich-nhac.ics`, data: new Blob([Core.makeIcs(l.map(x => ({...x, a: f.amt ? x.a : 0})), {before: +(f.b || 1)})], {type: 'text/calendar'})}); setF({ok: 1, err: ''}); } catch (e) { setF({err: e?.code === 'declined' ? 'Đã hủy, chưa lưu file' : 'Chưa tạo được file, thử lại'}); } };
+  return html`<${Sheet} t="Nhắc bằng lịch" foot=${l.length > 0 && html`<${Save} t=${`Tạo file lịch, ${l.length} khoản`} on=${run} />`}>
+    ${!all.length ? html`<div class="empty"><b>Chưa có khoản nào để nhắc</b>Thêm khoản định kỳ, thẻ có ngày đến hạn hoặc khoản nợ có hẹn ngày trước.</div>` : html`
+    ${f.ok ? html`<div class="zone" style="margin-bottom:14px"><b>Đã tạo file</b><p>Mở file vừa lưu, chọn thêm tất cả vào Lịch.</p></div>` : html`<p style="padding-bottom:14px">App tạo một file. Mở file đó để thêm các khoản vào Lịch, rồi điện thoại tự nhắc kể cả khi không mở app.</p>`}
+    <${Pick} id="l-b" label="Nhắc lúc 9 giờ sáng" v=${f.b || '1'} on=${b => setF({b})} opts=${[['0', 'Đúng ngày'], ['1', 'Trước 1 ngày'], ['3', 'Trước 3 ngày'], ['7', 'Trước 7 ngày']]} />
+    <${Tog} t="Ghi cả số tiền" v=${f.amt} on=${amt => setF({amt: amt ? 1 : 0})} /><p class="hint">Lịch thường đồng bộ lên iCloud hoặc Google. Tắt mục này thì chỉ tên khoản được đưa vào lịch.</p>
+    <${Hd} t="Các khoản sẽ nhắc" />${all.map(x => html`<${Tog} t=${`${x.name}, ${dm(x.d)}${x.f ? ', ' + FREQ[x.f].toLowerCase() : ''}`} v=${!no[x.id]} on=${v => setF({no: {...no, [x.id]: !v}, ok: 0})} />`)}
+    <p class="dim" style="padding-top:14px;font-size:.92rem">Lịch không tự đổi theo app. Khi sửa, tạm dừng hoặc xóa một khoản, cần sửa trong Lịch hoặc xóa lời nhắc cũ rồi tạo file mới.</p>`}<//>`;
+};
 const FileRow = () => html`<label class="row" style="position:relative;cursor:pointer"><span class="tile cn"><${Ic} n="r-receipt" /></span><span class="tx"><b>Khôi phục từ file sao lưu</b><span>${top()?.f.rs || 'Chọn file .json đã sao lưu'}</span></span><${Ic} n="b-caret-right" /><input id="s-file" type="file" accept=".json,application/json" aria-label="Chọn file sao lưu" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer" onChange=${pickBackup} /></label>`;
 const when = ms => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}, ${dm(iso(d))}`; };
 const Fact = ({t, v, c}) => html`<div class="row"><span class="tx"><b>${t}</b></span><span class=${'am ' + (c || '')}>${v}</span></div>`;
@@ -916,8 +976,9 @@ X.set = ({f}) => {
     <div>${item('r-wallet', 'Ví tiền', 'Thêm, sửa số dư, ẩn ví', () => push('wals'))}${item('r-tag', 'Danh mục', 'Đổi tên, đổi hình, thêm mới', () => push('cats'))}
     ${DL ? item('r-download-simple', 'Xuất ra Excel', f.msg || `${D.tx.length} khoản, kèm tổng từng tháng`, exportX) : item('r-copy', 'Sao chép để dán vào Excel', f.msg || `${D.tx.length} khoản`, copyT)}
     ${item('r-note-pencil', 'Nhập từ file CSV', 'Đưa giao dịch từ Excel vào sổ', () => push('csv'))}
-    ${!S.demo && item('r-copy', 'Sao lưu ngay', f.bk || (ls.get('sotc-luu') ? `Lần gần nhất ${when(ls.get('sotc-luu'))}` : 'Lưu một file vào Tệp hoặc iCloud'), backup)}
+    ${!S.demo && item('r-copy', 'Sao lưu ngay', f.bk || (ls.get('sotc-luu') ? `Lần gần nhất ${when(ls.get('sotc-luu'))}` : 'Lưu một file vào Tệp hoặc iCloud'), () => push('bk'))}
     <${FileRow} />
+    ${item('r-calendar-check', 'Nhắc bằng lịch điện thoại', 'Đưa khoản định kỳ, thẻ, hẹn nợ vào Lịch', () => push('cal'))}
     ${!S.demo && item('r-note-pencil', 'Bản lưu tự động', 'Quay lại sổ của những ngày trước', () => push('snaps'))}
     ${item('r-target', 'Kiểm tra dữ liệu', [wrongs().list.length ? `${wrongs().list.length} điểm cần xem lại` : 'Không thấy điểm nào bất thường', L.conf.length && `${L.conf.length} khoản lệch giữa hai thiết bị`].filter(Boolean).join(', '), () => push('health'))}
     ${!S.demo && item('r-eye-slash', 'Khóa bằng mã', PIN.get() ? 'Đang bật' : 'Đang tắt', () => push('pin'))}
@@ -928,7 +989,7 @@ async function wipeAll() {
   try {
     if (L.mode === 'cloud') { for (const id of Object.keys(live())) await L.db.doc(`${L.base}/${id}`).delete(); }
     const me = who(); clearTimeout(mT); await box.clear(me).catch(() => {});
-    L.docs = {}; L.pend = {}; L.orig = {}; L.conf = []; L.raw = null; L.copied = 0; ls.set('sotc-may', null);
+    L.docs = {}; L.pend = {}; L.orig = {}; L.conf = []; L.raw = null; L.copied = 0; ls.set('sotc-may', null); ls.set('sotc-mk', null); ls.set('sotc-luu', null); ls.set('sotc-dau', Date.now());
     if (L.mode === 'cloud') { saveQueue({}, {}); ls.set('sotc-xd-' + L.base, null); }
     if (L.mode === 'broken') L.mode = 'local';
     S.demo = null; S.sheets = []; go('home'); change(); return true;
@@ -1025,8 +1086,8 @@ const note = () => {
   if (L.fail) return [FAIL[L.fail]];
   if (L.mode !== 'local') return null;
   if (!installed()) return ['Thêm app vào màn hình chính trước khi ghi sổ.', () => push('inst'), 'Cách làm'];
-  const last = Math.max(ls.get('sotc-luu') || 0, ls.get('sotc-dau') || 0);
-  return D.tx.length > 9 && Date.now() - last > 14 * 864e5 ? ['Đã hơn hai tuần chưa sao lưu sổ.', () => push('set'), 'Sao lưu'] : null;
+  const last = Math.max(ls.get('sotc-luu') || 0, ls.get('sotc-dau') || 0), gap = Math.floor((Date.now() - last) / 864e5), n = every() && gap >= every() ? NEW() : 0;
+  return D.tx.length > 9 && n ? [`${gap} ngày chưa sao lưu, có ${n} khoản mới.`, () => push('bk'), 'Sao lưu'] : null;
 };
 let pageKey = '', page = null;
 function App() {
