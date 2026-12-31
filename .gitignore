@@ -1,0 +1,10 @@
+# never commit a real ledger, an export or a key
+*.xlsx
+*.csv
+*sao-luu*
+*backup*.json
+.env*
+*.pem
+*.key
+node_modules/
+.DS_Store

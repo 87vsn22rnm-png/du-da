@@ -1,0 +1,37 @@
+# Dữ liệu và nâng cấp
+
+**Không có bước chuyển đổi nào.** V2.0 đọc thẳng sổ của V1.0 và không viết lại khi chỉ mở xem. Các trường mới chỉ được thêm khi người dùng dùng tính năng mới.
+
+## Nơi lưu
+| Khóa | Nội dung |
+|---|---|
+| `sotc-may` | Sổ: `cfg` (ví, danh mục, hạn mức, định kỳ, nợ, chốt kỳ, cài đặt) và mỗi tháng một mục `tYYYY-MM` |
+| `sotc-xem`, `sotc-luu`, `sotc-dau`, `sotc-nhanh` | Tùy chọn hiển thị, lần sao lưu cuối |
+| `sotc-khoa` | Mã PIN đã băm, chỉ trên máy này, không vào bản sao lưu |
+| `sotc-cho-…`, `sotc-goc-…`, `sotc-xd-…` | Hàng chờ đồng bộ, chỉ dùng khi chạy trong Claude |
+| IndexedDB `so-thu-chi` | Bản sao thứ hai của sổ và 12 bản lưu tự động gần nhất |
+
+Địa chỉ có `/test/` dùng cùng tên khóa nhưng thêm `test-` ở đầu, nên không đụng tới sổ chính.
+
+## Trường thêm ở V2.0
+| Trường | Ý nghĩa |
+|---|---|
+| ví: `lim`, `st`, `pd` | hạn mức, ngày sao kê, ngày đến hạn của thẻ |
+| định kỳ: `sub` | là dịch vụ đăng ký |
+| `cfg.close` | các lần chốt kỳ |
+| giao dịch: `r` dạng `mã:ngày` | kỳ định kỳ đã ghi (từ V1.1) |
+| giao dịch: `g` | lãi thuộc lần trả nợ nào (từ V1.1) |
+
+## File sao lưu
+- V2.0 đọc được file của V1.0 và V1.1. File vẫn có `app: "so-thu-chi"`.
+- File hỏng, thiếu hoặc sai số lượng bị từ chối, sổ đang dùng không đổi.
+- Trước khi khôi phục, app cho xem số giao dịch, hỏi lại, và tự giữ bản hiện tại ở "Bản lưu tự động".
+
+## Chuyển sổ từ app trong Claude sang
+1. Trong app cũ: Cài đặt, Sao lưu ngay, lưu file.
+2. Mở Dư Dả **bằng icon ngoài màn hình chính**.
+3. Ở màn hình đầu tiên chọn file, hoặc Cài đặt, Khôi phục. Kiểm tra số giao dịch rồi xác nhận.
+4. So số dư từng ví ở hai app trước khi ngừng dùng app cũ. Từ lúc đó hai sổ độc lập, không tự đồng bộ.
+
+## Quay lại bản cũ
+Sao lưu trước. Bản V1 bỏ qua các trường mới. Thẻ, dịch vụ và chốt kỳ không hiện ở V1.

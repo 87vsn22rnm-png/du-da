@@ -1,7 +1,7 @@
 /* Offline shell, one whole version at a time. The ledger lives in localStorage and IndexedDB: this file never sees or stores it. */
-const VERSION = '1.1.0';
+const VERSION = '2.0.0';
 const HOME = new URL('./', location).href, NAME = 'so-thu-chi|' + HOME + '|', C = NAME + VERSION;
-const FILES = ['./', 'css/app.css', 'js/vendor.js', 'js/core.js', 'js/store.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+const FILES = ['./', 'css/app.css', 'js/vendor.js', 'js/core.js', 'js/store.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   ...[400, 600, 700, 800].flatMap(w => ['latin', 'latin-ext', 'vietnamese'].map(s => `fonts/${s}-${w}.woff2`))];
 const OURS = new Set(FILES.map(f => new URL(f, HOME).href));
 addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'}))))));

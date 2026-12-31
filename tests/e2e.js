@@ -141,7 +141,7 @@ T(26, 'PWA: manifest, icon, service worker đủ điều kiện cài', async (p,
 T(27, 'Dùng khi không có mạng: mở, ghi, font', async (p, c, url, s) => {
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(400); s.stop(); await c.setOffline(true); await p.goto(url); await add(p, 50000, 'Ăn uống'); await p.reload(); A.equal((await txs(p)).length, 1); A.ok(await p.evaluate(async () => (await document.fonts.load('700 16px "Be Vietnam Pro"', 'Đủ')).length > 0));
 }, {own: 1});
-T(28, 'Cập nhật từ V1.0 lên bản này: sổ còn nguyên; bản mới chờ người dùng bấm', async (p, c, url, s) => {
+T(28, 'Có phiên bản mới: chờ người dùng bấm, sổ còn nguyên, cache cũ được dọn', async (p, c, url, s) => {
   await add(p, 50000, 'Ăn uống'); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); s.swap['sw.js'] = t => t.replace(/VERSION = '[^']+'/, "VERSION = '99.0.0'"); await p.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update()); await p.waitForSelector('text=Có phiên bản mới'); const was = JSON.stringify(await docs(p));
   await Promise.all([p.waitForNavigation(), p.click('text=Cập nhật')]); await p.waitForSelector('.nb'); A.equal(JSON.stringify(await docs(p)), was); A.equal((await p.evaluate(() => caches.keys())).filter(k => k.includes('99.0.0')).length, 1); A.equal((await p.evaluate(() => caches.keys())).length, 1);
 }, {own: 1});

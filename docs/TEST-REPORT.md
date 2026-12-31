@@ -1,0 +1,47 @@
+# Báo cáo kiểm thử 2.0.0
+
+Môi trường: Chromium qua Playwright, giả lập iPhone 13, máy chủ cục bộ. Kết quả: 15/15 test tính toán, 42/42 test trên app.
+
+PASS nghĩa là test tự động đã chạy và đạt trong môi trường trên, **không** phải trên điện thoại thật.
+
+| # | Mục | Kết quả | Ghi chú |
+|---|---|---|---|
+| 1 | Thêm, sửa, xóa khoản thu | PASS | |
+| 2 | Thêm, sửa, xóa khoản chi | PASS | |
+| 3 | Chuyển tiền giữa ví | PASS | không vào thu, chi |
+| 4 | Hoàn tác | PASS | |
+| 5 | Chuyển giao dịch qua tháng khác | PASS | |
+| 6 | Cho vay, đi vay | PASS | |
+| 7 | Trả nợ một phần | PASS | |
+| 8 | Trả vượt gốc, tách lãi | PASS | |
+| 9 | Giao dịch định kỳ | PASS | |
+| 10 | Chống ghi trùng một kỳ | PASS | hai cửa sổ cùng ghi |
+| 11 | Hạn mức | PASS | |
+| 12 | Mục tiêu tiết kiệm | PASS | |
+| 13 | Số dư ví | PASS | 60 giao dịch ngẫu nhiên, so với tính độc lập |
+| 14 | Sao lưu JSON | PASS | |
+| 15 | Nhập bản sao lưu cũ | PASS | file dạng V1 |
+| 16 | Khôi phục | PASS | file lỗi, giữ bản cũ, đủ dữ liệu V2 |
+| 17 | Lỗi bộ nhớ | PASS | đầy bộ nhớ, sổ hỏng, sổ biến mất, hai cửa sổ |
+| 18 | Mất mạng | PASS | đồng bộ với máy chủ **giả lập** |
+| 19 | Nhập CSV | PASS | chưa thử file lưu từ Excel thật |
+| 20 | Thẻ tín dụng | PASS | |
+| 21 | Dịch vụ đăng ký | PASS | |
+| 22 | Dự báo dòng tiền | PASS | |
+| 23 | Chốt kỳ | PASS | |
+| 24 | PIN | PASS | |
+| 25 | Xuất Excel | PASS | đọc bằng openpyxl |
+| 26 | Cài PWA | PASS | Chromium báo đủ điều kiện cài |
+| 27 | Offline | PASS | |
+| 28 | Nâng cấp không mất dữ liệu | PASS | từ service worker V1.0 thật |
+
+Thêm: giao diện tối, không tràn ngang từ 320 đến 820 px ở cỡ chữ lớn nhất, không có yêu cầu nào ra ngoài, TEST và PROD tách sổ, sổ 10.000 giao dịch: đều PASS.
+
+## NOT TESTED
+| Mục | Lý do |
+|---|---|
+| Safari, iPhone thật, thêm vào màn hình chính, safe area, bảng Chia sẻ khi sao lưu | không có thiết bị, không có WebKit |
+| Android thật | không có thiết bị |
+| Cơ sở dữ liệu Claude thật | không đụng vào sổ đang dùng |
+| Mở file xuất bằng Microsoft Excel | không có Excel |
+| Địa chỉ GitHub Pages thật | chưa có repo |

@@ -1,0 +1,31 @@
+# Các phiên bản
+
+## 2.0.0 (bản TEST, chờ duyệt)
+**Mới**
+- Tên và giao diện Dư Dả, icon mới, chọn giao diện sáng, tối hoặc theo máy.
+- Tổng quan: tài sản ròng, tổng số dư, tiền khả dụng, tỷ lệ giữ lại, nhận xét từ dữ liệu, sắp đến hạn.
+- Thẻ tín dụng: hạn mức, dư nợ, ngày sao kê, ngày đến hạn, nhắc trong app, trả thẻ bằng chuyển ví.
+- Dịch vụ đăng ký trong Định kỳ, ước tính tháng và năm.
+- Dự báo dòng tiền 30, 60, 90 ngày.
+- Chốt kỳ, đối chiếu số thực tế, cảnh báo khi sổ thay đổi sau khi chốt.
+- Nhập CSV có xem trước, báo lỗi từng dòng, nhận ra khoản nghi trùng.
+- So sánh nguồn thu theo tháng. Thêm mục "Freelance, dịch thuật".
+
+**Đổi**
+- Mục "Làm thêm" hiển thị là "Thu nhập phụ" (nếu chưa tự đổi tên). Giao dịch cũ giữ nguyên.
+- File xuất tên `du-da-…`.
+
+## 1.1.0
+**Sửa**
+- Thao tác gồm nhiều phần (chuyển tháng, trả nợ có lãi, khoản định kỳ) được lưu trọn vẹn hoặc không lưu gì. Lưu lỗi thì báo lỗi, không báo thành công.
+- Sổ hỏng không còn bị coi là sổ trống. App đề nghị mở lại từ bản sao.
+- Thay đổi bị máy chủ từ chối được giữ lại trong hàng chờ.
+- Bản sao lưu gồm cả thay đổi chưa đồng bộ.
+- Một kỳ định kỳ không ghi được hai lần. Xóa lần trả nợ thì phần lãi đi theo.
+- Hai cửa sổ hoặc hai thiết bị không âm thầm ghi đè nhau.
+
+**Mới**
+- Khóa PIN, Kiểm tra dữ liệu, Bản lưu tự động trước khi khôi phục, thông báo có phiên bản mới.
+
+## 1.0.0
+- Sổ thu chi, bản gốc tách khỏi Claude thành app chạy độc lập.
