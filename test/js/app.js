@@ -1,5 +1,5 @@
-const {html, render, useEffect, useRef} = htmPreact;
-const VER = '2.6.2', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const {html, render, useEffect, useRef, useState} = htmPreact;
+const VER = '2.7.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -231,13 +231,13 @@ function derive() {
   D.tx = [];
   for (const k in src) if (/^t\d{4}-\d\d$/.test(k)) for (const [id, v] of Object.entries(src[k]?.tx || {})) if (Core.usable(v)) D.tx.push({...v, id});
   D.tx.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.s || 0) - (a.s || 0));
-  D.bal = {}; D.per = {}; D.used = {}; D.paid = {}; D.sales = {};
+  D.bal = {}; D.per = {}; D.used = {}; D.paid = {}; D.trades = {};
   for (const w of D.wal) D.bal[w.id] = w.o || 0;
   const add = (w, a) => { if (w in D.bal) D.bal[w] += a; };
   for (const t of D.tx) {
     (D.per[periodOf(t.d)] ||= []).push(t);
     if (t.w) D.used[t.w] = 1; if (t.to) D.used[t.to] = 1; if (t.c) D.used[t.c] = 1;
-    if (t.k === 'i') add(t.w, t.a); else if (t.k === 'e') add(t.w, -t.a); else if (t.k === 't') { add(t.w, -t.a); add(t.to, t.a); } else { add(t.w, t.a * t.o); ((t.v ? D.sales : D.paid)[t.v || t.b] ||= []).push(t); }
+    if (t.k === 'i') add(t.w, t.a); else if (t.k === 'e') add(t.w, -t.a); else if (t.k === 't') { add(t.w, -t.a); add(t.to, t.a); } else { add(t.w, t.a * t.o); ((t.v ? D.trades : D.paid)[t.v || t.b] ||= []).push(t); }
   }
   D.cash = D.wal.filter(w => w.t !== 'saving'); D.goals = D.wal.filter(w => w.t === 'saving');
   D.total = D.wal.reduce((s, w) => s + (w.x ? 0 : D.bal[w.id]), 0);
@@ -245,7 +245,7 @@ function derive() {
   D.bud = {all: c.bud?.all || 0, c: Object.fromEntries(Object.entries(c.bud?.c || {}).filter(([, v]) => v))};
   D.rec = rows(c.rec).sort((a, b) => a.next < b.next ? -1 : 1);
   D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); return {...d, pay, got, left: Math.max(0, d.a - got)}; });
-  const held = rows(c.assets).map(x => { const g = liveP(x), y = g ? {...x, p0: x.p, d0: x.d, p: g, d: liveDay(x.t), live: 1} : x, z = Core.unsold(y, D.sales[x.id] || []); return {...z, v: Core.assetValue(z)}; }); D.assets = held.filter(x => !x.gone); D.gone = held.filter(x => x.gone); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
+  const held = rows(c.assets).map(x => { const g = liveP(x), y = g ? {...x, p0: x.p, d0: x.d, p: g, d: liveDay(x.t), live: 1} : x, z = Core.holding(y, D.trades[x.id] || []); return {...z, v: Core.assetValue(z)}; }); D.assets = held.filter(x => !x.gone); D.gone = held.filter(x => x.gone); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
   D.lab = new Map(); for (const t of D.tx) if (t.l) { const o = D.lab.get(t.l) || D.lab.set(t.l, {n: t.l, l: []}).get(t.l); o.l.push(t); }
   D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => ({...w, ...Core.card(w, D.tx, today())}));
   applySize();
@@ -279,7 +279,7 @@ const LM = {
   borrow: {t: 'Đi vay', dir: 'borrow', o: 1, i: 'hand-arrow-down', c: 1},
   repay: {t: 'Trả nợ', dir: 'borrow', o: -1, pay: 1, i: 'hand-arrow-up', c: 1},
 };
-const SELL = {t: 'Bán tài sản', o: 1, i: 'money-wavy', c: 5}, kindOf = t => t.v ? SELL : LM[modeOf(t)], gain = t => t.e ? t.a - t.e : null;
+const SELL = {t: 'Bán tài sản', o: 1, i: 'money-wavy', c: 5}, BUY = {t: 'Mua tài sản', o: -1, i: 'money-wavy', c: 4}, kindOf = t => t.v ? t.o < 0 ? BUY : SELL : LM[modeOf(t)], gain = t => t.o > 0 && t.e ? t.a - t.e : null, traded = o => D.tx.filter(t => t.v && (!o || t.o === o));
 const debt = id => D.debts.find(d => d.id === id);
 const modeOf = t => { const d = debt(t.b), lend = d ? d.dir === 'lend' : t.o < 0; return lend ? (t.o < 0 ? 'lend' : 'collect') : (t.o > 0 ? 'borrow' : 'repay'); };
 const owed = k => D.debts.reduce((s, d) => s + (d.dir === k ? d.left : 0), 0);
@@ -288,14 +288,14 @@ const pack = (t, full) => Object.fromEntries(F.filter(k => full || (t[k] != null
 const title = t => {
   if (t.k === 'e' || t.k === 'i') return t.n || cat(t.c).n;
   if (t.k === 't') { const a = wal(t.w), b = wal(t.to); return t.n || (b?.t === 'saving' ? `Bỏ vào ${b.n}` : a?.t === 'saving' ? `Rút từ ${a.n}` : 'Chuyển ví'); }
-  if (t.v) return `Bán ${t.p || 'tài sản'}`;
+  if (t.v) return `${t.o < 0 ? 'Mua' : 'Bán'} ${t.p || 'tài sản'}`;
   const who = debt(t.b)?.who || t.p || t.n || 'người khác';
   return {lend: `Cho ${who} vay`, collect: `${who} trả nợ`, borrow: `Vay của ${who}`, repay: `Trả nợ ${who}`}[modeOf(t)];
 };
 const under = t => ( t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : t.v ? (t.q ? `${qt(t.q)} ${t.u || ''} · ` : '') + (t.n ? t.n + ' · ' : '') + wName(t.w) : t.k === 'x' ? (t.p && t.n ? t.n + ' · ' : '') + wName(t.w) : (t.n && plain(t.n) !== plain(cat(t.c).n) ? cat(t.c).n + ' · ' : '') + wName(t.w)) + (t.l ? ' · ' + t.l : '');
 const openTx = (f = {}) => { const k = f.k || 'e'; push('tx', {k, a: 0, c: '', w: k === 'x' ? loanW(debt(f.b)) : lastW(k), to: '', d: '', n: '', m: 'lend', b: '', who: '', due: '', ...f}); };
 /* loan entries saved by the first version keep the person's name in n; newer ones have it in p and a real note in n */
-const editTx = t => t.v ? push('sell', {id: t.v, old: t, q: t.q ? qt(t.q) : '', a: t.a, p: Math.round(t.a / (t.q || 1)), by: 'a', w: t.w, d: t.d, n: t.n || ''}) : push('tx', {...t, n: t.k === 'x' && !t.p ? '' : t.n || '', p: t.k === 'x' ? t.p || t.n : null, m: t.k === 'x' ? modeOf(t) : null, old: t});
+const editTx = t => t.v ? push('trade', {id: t.v, o: t.o, old: t, q: t.q ? qt(t.q) : '', a: t.a, p: Math.round(t.a / (t.q || 1)), by: 'a', w: t.w, d: t.d, n: t.n || ''}) : push('tx', {...t, n: t.k === 'x' && !t.p ? '' : t.n || '', p: t.k === 'x' ? t.p || t.n : null, m: t.k === 'x' ? modeOf(t) : null, old: t});
 const delOp = t => [month(t.d), {tx: {[t.id]: null}}], putOp = t => [month(t.d), {tx: {[t.id]: pack(t, true)}}];
 const interestOf = t => D.tx.filter(x => x.g === t.id);
 /* one spelling for a label, however it is typed */
@@ -505,7 +505,7 @@ function Book() {
   const flt = S.fk || S.fw || S.fc || S.fl || q, far = q || S.fl, list = (far ? D.tx : all).filter(hit), cap = 150 + S.more * 150, f = total(list), io = o => list.reduce((s, t) => s + (t.k === 'x' && t.o === o ? t.a : 0), 0);
   return html`<div class="page"><header class="top field"><div class="w"><${Nav} /><${Sums} s=${s} /></div></header>
   <div class="w"><div class="find"><${Ic} n="b-magnifying-glass" /><input id="tim" type="search" enterkeyhint="search" autocomplete="off" placeholder="Tìm ghi chú, danh mục, số tiền" aria-label="Tìm giao dịch" value=${S.q} onInput=${e => set({q: e.target.value, more: 0})} />${S.q && html`<button type="button" aria-label="Xóa ô tìm" onClick=${() => set({q: ''})}><${Ic} n="b-x" /></button>`}</div>
-  <div class="chips"><${Chip} id="loc-loai" icon="b-arrows-down-up" label="Loại" v=${S.fk} on=${v => set({fk: v, fc: ''})} opts=${[['', 'Thu và chi'], ['e', 'Khoản chi'], ['i', 'Khoản thu'], ['t', 'Chuyển ví'], ['x', 'Vay / cho vay'], ...(Object.keys(D.sales).length || S.fk === 's' ? [['s', 'Bán tài sản']] : [])]} />
+  <div class="chips"><${Chip} id="loc-loai" icon="b-arrows-down-up" label="Loại" v=${S.fk} on=${v => set({fk: v, fc: ''})} opts=${[['', 'Thu và chi'], ['e', 'Khoản chi'], ['i', 'Khoản thu'], ['t', 'Chuyển ví'], ['x', 'Vay / cho vay'], ...(Object.keys(D.trades).length || S.fk === 's' ? [['s', 'Mua, bán tài sản']] : [])]} />
     <${Chip} id="loc-dm" icon="r-tag" label="Danh mục" v=${S.fc} on=${v => set({fc: v})} opts=${[['', 'Danh mục'], ...Object.values(D.cats).filter(c => S.fk ? c.k === S.fk : true).map(c => [c.id, c.n])]} />
     <${Chip} id="loc-vi" icon="r-wallet" label="Ví" v=${S.fw} on=${v => set({fw: v})} opts=${[['', 'Mọi ví'], ...D.wal.map(w => [w.id, w.n])]} />
     ${(D.lab.size > 0 || S.fl) && html`<${Chip} id="loc-nhan" icon="r-tag" label="Nhãn" v=${S.fl} on=${v => set({fl: v})} opts=${[['', 'Nhãn'], ...[...D.lab.keys()].map(k => [k, k])]} />`}
@@ -552,9 +552,10 @@ function Report() {
     <section class="sec"><${Hd} t=${y ? 'Thu và chi từng tháng' : 'Sáu tháng gần đây'} /><${Cols} list=${ms} sel=${y ? '' : ym} on=${id => { if (id <= now) set({rep: 'm', ym: id === now ? null : id, day: 0}); }} /></section>
     ${!y && s.e > 0 && html`<section class="sec"><${Hd} t="Chi từng ngày" /><${Days} ym=${ym} list=${list} /></section>`}
     ${list.some(t => t.l) && html`<section class="sec"><${Hd} t="Theo nhãn" /><div>${[...D.lab.keys()].map(n => [n, list.filter(t => t.l === n)]).filter(x => x[1].length).map(([n, l]) => html`<button type="button" class="row" onClick=${() => push('label', {n})}><${Tile} i="ticket" c="4" /><span class="tx"><b>${n}</b><span>${l.length} khoản</span></span><span class="am">${num(total(l).e)}</span></button>`)}</div></section>`}
-    ${list.some(t => t.v) && html`<section class="sec"><${Hd} t="Bán tài sản" /><p class="dim">Không tính vào thu ở trên, vì chỉ là đổi tài sản ra tiền.</p><div>${list.filter(t => t.v).map(t => html`<${Row} t=${t} day />`)}</div></section>`}
+    ${list.some(t => t.v) && html`<section class="sec"><${Hd} t="Mua, bán tài sản" /><p class="dim">Không tính vào thu, chi ở trên, vì chỉ là đổi giữa tiền và tài sản.</p><div>${list.filter(t => t.v).map(t => html`<${Row} t=${t} day />`)}</div></section>`}
     ${list.some(t => t.k === 'x' && !t.v) && html`<section class="sec"><${Hd} t="Vay / cho vay" /><p class="dim">Không tính vào thu, chi ở trên.</p><div>${Object.entries(LM).map(([k, m]) => [m, list.reduce((s, t) => s + (t.k === 'x' && !t.v && modeOf(t) === k ? t.a : 0), 0)]).filter(x => x[1]).map(([m, a]) => html`<div class="row"><${Tile} i=${m.i} c=${m.c} /><span class="tx"><b>${m.t}</b></span><span class="am">${((m.o > 0 ? '+' : '−') + nf(a))}</span></div>`)}</div></section>`}
     ${s.i > 0 && html`<section class="sec"><${Hd} t="Tiền thu từ đâu" /><${CatBars} list=${list} k="i" on=${!y && openC} /></section>`}`}
+    ${D.tx.length > 0 && html`<section class="sec"><${Hd} t="Tài sản ròng theo tháng" /><${NetLine} /></section>`}
     ${!y && html`<${Sources} ym=${ym} /><${Closing} ym=${ym} />`}
   </div></div>`;
 }
@@ -708,12 +709,12 @@ X.card = ({f}) => {
     <button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: k.id, fk: '', fc: '', fl: '', q: ''}); }}>Xem giao dịch của thẻ</button><//>`;
 };
 /* tài sản ròng tính từ đâu */
-X.worth = ({f}) => { const w = D.worth, a = owed('lend'), b = owed('borrow'); return html`<${Sheet} t="Tài sản ròng"><div class="zone"><span class="dim">Ước tính</span><${Fig} n=${w.net} h=${S.hide} /><span>Tổng số dư ví + phải thu − phải trả${w.other ? ' + tài sản khác' : ''}</span></div>
+X.worth = ({f}) => { const w = D.worth, a = owed('lend'), b = owed('borrow'); return html`<${Sheet} t="Tài sản ròng"><div class="zone"><span class="dim">Ước tính</span><${Fig} n=${w.net} h=${S.hide} /><span>Tổng số dư ví + phải thu − phải trả${w.other ? ' + tài sản khác' : ''}</span></div>${D.tx.length > 0 && html`<${NetLine} />`}
   <div><${Fact} t="Tiền khả dụng" v=${num(w.free)} /><${Fact} t="Tiền để dành" v=${num(w.saved)} /><${Fact} t="Dư nợ thẻ tín dụng" v=${num(-w.card)} c=${w.card ? 'cout' : ''} />${w.wallets !== w.free + w.saved - w.card && html`<${Fact} t="Tiền dư trong thẻ" v=${num(w.wallets - w.free - w.saved + w.card)} />`}<${Fact} t="Tổng số dư ví" v=${num(w.wallets)} /><${Fact} t="Phải thu" v=${num(a)} /><${Fact} t="Phải trả" v=${num(-b)} />${w.other > 0 && html`<${Fact} t="Tài sản khác" v=${num(w.other)} />`}</div>
   <${Hd} t="Tài sản khác" a="Thêm" on=${() => push('asset', {t: 'gold', m: 'nhan', n: '', q: '', u: AT.gold[2], p: 0, c: 0, d: today()})} />
   ${D.assets.length ? html`<div>${D.assets.map(x => { const old = days(x.d, today()), far = x.live ? 3 : AT[x.t]?.[4] || 30, g = x.c ? x.v - x.c : 0; return html`<button type="button" class="row" onClick=${() => push('asset', {...x, q: x.q == null ? '' : qt(x.q), u: x.u || '', c: x.c || 0})}><${Tile} i=${(AT[x.t] || AT.other)[1]} c=${(AT[x.t] || AT.other)[3]} /><span class="tx"><b>${x.n}</b><span class=${old > far ? 'cwarn' : ''}>${x.q == null ? '' : `${qt(x.q)} ${x.u || 'đơn vị'} · `}giá ${x.live ? SRC[x.t].by + ' ' : ''}ngày ${dm(x.d)}${old > far ? x.live ? ', đã cũ' : ', nên cập nhật' : x.m && !x.live ? ', chưa lấy được giá mới' : ''}</span>${x.c > 0 && html`<span>${g < 0 ? 'Tạm lỗ' : 'Tạm lãi'} ${vnd(Math.abs(g))}</span>`}</span><span class="am">${num(x.v)}</span></button>`; })}</div>` : html`<p class="dim">Vàng, ngoại tệ, chứng khoán, nhà, xe. Giá vàng lấy tự động từ PNJ, ngoại tệ từ Vietcombank, loại khác tự nhập giá.</p>`}
   ${(follows('gold') || follows('fx')) && html`<div style="padding-top:12px">${Object.keys(SRC).filter(follows).map(k => html`<p class="dim" style="font-size:.92rem">${SRC[k].v ? `Giá ${SRC[k].say}, kiểm tra lúc ${when(SRC[k].v.at)}.` : `Chưa lấy được giá ${SRC[k].say}.`}</p>`)}<p class="dim" style="font-size:.92rem">Đây là giá tham khảo${follows('gold') ? ', tiệm khác có thể trả khác' : ''}.${follows('fx') ? ' Đổi ngoại tệ ra tiền Việt thường được ít hơn, vì ngân hàng trả theo giá mua vào.' : ''}</p></div><button type="button" class="lnk" disabled=${f.gb} onClick=${async () => { setF({gb: 1, gm: ''}); const g = await Promise.all(Object.keys(SRC).filter(follows).map(k => getPrice(k, 1))); if (top()?.t === 'worth') setF({gb: 0, gm: g.every(Boolean) ? 'Đã lấy giá mới nhất' : 'Không lấy được giá. Kiểm tra mạng rồi thử lại'}); }}>${f.gb ? 'Đang lấy giá…' : 'Lấy lại giá'}</button>${f.gm && html`<p class="dim" role="status" style="font-size:.92rem">${f.gm}</p>`}`}
-  ${Object.keys(D.sales).length > 0 && (() => { const l = D.tx.filter(t => t.v), n = f.all ? l.length : 5; return html`<${Hd} t="Đã bán" /><div>${l.slice(0, n).map(t => { const g = gain(t); return html`<button type="button" class="row" onClick=${() => editTx(t)}><${Tile} i=${SELL.i} c=${SELL.c} /><span class="tx"><b>${t.p || 'Tài sản'}</b><span>${dm(t.d)} · ${under(t)}</span>${g != null && html`<span>${g < 0 ? 'Lỗ' : 'Lãi'} ${vnd(Math.abs(g))}</span>`}</span><span class="am">${num(t.a)}</span></button>`; })}</div>${l.length > n && html`<button type="button" class="lnk" onClick=${() => setF({all: 1})}>Xem tất cả ${l.length} lần bán</button>`}`; })()}
+  ${Object.keys(D.trades).length > 0 && (() => { const l = traded(), n = f.all ? l.length : 5; return html`<${Hd} t="Đã mua, bán" /><div>${l.slice(0, n).map(t => { const g = gain(t); return html`<button type="button" class="row" onClick=${() => editTx(t)}><${Tile} i=${kindOf(t).i} c=${kindOf(t).c} /><span class="tx"><b>${title(t)}</b><span>${dm(t.d)} · ${under(t)}</span>${g != null && html`<span>${g < 0 ? 'Lỗ' : 'Lãi'} ${vnd(Math.abs(g))}</span>`}</span><span class="am">${(t.o < 0 ? '−' : '+') + nf(t.a)}</span></button>`; })}</div>${l.length > n && html`<button type="button" class="lnk" onClick=${() => setF({all: 1})}>Xem tất cả ${l.length} lần mua, bán</button>`}`; })()}
   <p class="dim" style="padding-top:14px;font-size:.92rem">Tiền khả dụng là tiền mặt, ngân hàng và ví điện tử, chưa gồm tiền để dành. Ví đang ẩn không được tính. Tài sản khác chỉ cộng vào tài sản ròng, không tính vào tiền khả dụng hay dự báo.</p><//>`; };
 /* tài sản khác: tên loại, hình, đơn vị, màu, số ngày thì giá coi là cũ */
 const AT = {gold: ['Vàng', 'money-wavy', 'chỉ', 5, 30], fx: ['Ngoại tệ', 'bank', 'USD', 4, 30], stock: ['Cổ phiếu', 'chart-line-up', 'cổ phiếu', 0, 30], fund: ['Chứng chỉ quỹ', 'chart-bar', 'ccq', 4, 30], house: ['Nhà, đất', 'house', '', 2, 365], car: ['Xe', 'car', '', 1, 365], other: ['Khác', 'dots-three-outline', '', 3, 90]};
@@ -722,13 +723,24 @@ const qt = q => q.toLocaleString('vi-VN', {maximumFractionDigits: 4});
 X.asset = ({f}) => {
   const auto = !!SRC[f.t] && !!f.m, gp = auto ? liveP(f) : null, fx = f.t === 'fx', dn = fx ? Core.FX[f.u] : auto ? Core.GOLD[f.m] : AT[f.t]?.[0], own = f.n.trim() === dn ? '' : f.n; if (gp) f = {...f, p: gp, d: liveDay(f.t)};
   useEffect(() => { if (auto && !gp) getPrice(f.t, 1); }, [auto, f.t]);
-  const old = f.id && D.assets.find(x => x.id === f.id), part = ['gold', 'fx', 'stock', 'fund', 'other'].includes(f.t), q = part && f.q.trim() ? Core.readQty(f.q) : null, v = Core.assetValue({q, p: f.p}), bad = part && f.q.trim() && q == null, one = f.u.trim() || 'đơn vị', raw = x => ({n: x.n, t: x.t, q: x.q == null ? null : Math.round((x.q + (old?.sq || 0)) * 1e6) / 1e6, u: x.u || null, p: x.p0 ?? x.p, c: (x.c || 0) + (old?.sc || 0) || null, d: x.d0 ?? x.d, s: x.s || 0, m: x.m || null});
+  const old = f.id && D.assets.find(x => x.id === f.id), part = ['gold', 'fx', 'stock', 'fund', 'other'].includes(f.t), q = part && f.q.trim() ? Core.readQty(f.q) : null, v = Core.assetValue({q, p: f.p}), bad = part && f.q.trim() && q == null, one = f.u.trim() || 'đơn vị', r6 = v => Math.round(v * 1e6) / 1e6, has = old && (old.sq || old.sc || old.bq || old.bc), buy = !old && f.pw;
+  /* what is typed is what is held now; what is stored leaves out the movements with wallets */
   const save = () => {
-    if (bad || ((auto || fx) && q == null)) return setF({err: fx ? 'Nhập số tiền ngoại tệ, ví dụ 1.000' : 'Nhập số lượng, ví dụ 2,5'}); if (old?.sq && (q == null || f.t !== old.t || f.u.trim() !== (old.u || ''))) return setF({err: q == null ? 'Nhập số lượng còn lại' : 'Đã bán một phần nên không đổi được loại hay đơn vị'}); if (!f.p) return setF({err: q == null ? 'Nhập giá trị hiện tại' : 'Nhập giá hiện tại'}); if (v > 1e15) return setF({err: 'Giá trị quá lớn, xem lại số lượng và giá'}); if (!f.d || f.d > today()) return setF({err: 'Ngày của giá không được ở tương lai'});
-    const id = f.id || uid(), n = f.n.trim() || dn; done([cfgOp({assets: {[id]: raw({...f, p0: null, d0: null, m: auto ? f.m : null, n, q, u: q == null ? '' : f.u.trim(), s: old ? old.s : Date.now()})}})], old ? `Đã cập nhật ${n}.` : `Đã thêm ${n}.`, [['cfg', {assets: {[id]: old ? raw(old) : null}}]]);
+    if (bad || ((auto || fx) && q == null)) return setF({err: fx ? 'Nhập số tiền ngoại tệ, ví dụ 1.000' : 'Nhập số lượng, ví dụ 2,5'});
+    if (has && (f.t !== old.t || (q == null) !== (old.q == null) || (q != null && f.u.trim() !== (old.u || '')))) return setF({err: q == null && old.q != null ? 'Nhập số lượng còn lại' : 'Đã có lần mua hoặc bán nên không đổi được loại hay đơn vị'});
+    if (buy && !f.c) return setF({err: 'Nhập số tiền đã trả'}); if (buy && !wal(f.pw)) return setF({err: 'Chọn ví trả tiền'}); if (buy && (!f.bd || f.bd > today())) return setF({err: 'Ngày mua không được ở tương lai'});
+    const p = f.p || (buy ? Math.round(f.c / (q || 1)) : 0), day = f.p ? f.d : f.bd; if (!p) return setF({err: q == null ? 'Nhập giá trị hiện tại' : 'Nhập giá hiện tại'}); if (Core.assetValue({q, p}) > 1e15) return setF({err: 'Giá trị quá lớn, xem lại số lượng và giá'}); if (!day || day > today()) return setF({err: 'Ngày của giá không được ở tương lai'});
+    const id = f.id || uid(), n = f.n.trim() || dn, now = Date.now(), q0 = q == null ? null : buy ? 0 : r6(q + (old?.sq || 0) - (old?.bq || 0)), c0 = buy || !f.c ? null : f.c + (old?.sc || 0) - (old?.bc || 0) || null;
+    if (q0 < 0) return setF({err: `Đã mua ${qt(old.bq)} ${one} từ ví. Muốn giảm thì ghi lần bán, hoặc sửa lần mua`}); if (c0 < 0) return setF({err: 'Ít hơn số tiền mua đã trả từ ví. Muốn đổi thì sửa lần mua'});
+    const doc = {n, t: f.t, q: q0, u: q == null ? null : f.u.trim() || null, p, c: c0, d: day, s: old ? old.s || 0 : now, m: auto ? f.m : null, ...(buy ? {y: 1} : {})}, was = old && D.cfg.assets[id];
+    /* the price typed for an earlier month is kept for the chart */
+    if (was) { const same = was.t === doc.t && (was.m || null) === doc.m && (was.u || null) === doc.u && (was.q == null) === (q0 == null), om = (was.d || '').slice(0, 7); if (!same) { if (was.h) doc.h = null; } else if (!auto && om && om !== day.slice(0, 7)) doc.h = {[om]: was.p}; }
+    const back = was ? {...Object.fromEntries(Object.keys(doc).map(k => [k, null])), ...was, ...(doc.h ? {h: was.h ? {...Object.fromEntries(Object.keys(doc.h).map(k => [k, null])), ...was.h} : null} : {})} : null, tx = buy && {id: uid() + 'b', k: 'x', o: -1, v: id, p: n, q, u: doc.u, a: f.c, j: gp && f.bd === today() ? gp : null, w: f.pw, d: f.bd, s: now};
+    done([cfgOp({assets: {[id]: doc}}), ...(tx ? [[month(tx.d), {tx: {[tx.id]: pack(tx)}}]] : [])], old ? `Đã cập nhật ${n}.` : tx ? `Đã mua ${n}, trả ${vnd(tx.a)} từ ${wName(tx.w)}.` : `Đã thêm ${n}.`, [['cfg', {assets: {[id]: back}}], ...(tx ? [delOp(tx)] : [])]);
   };
+  const go1 = o => push('trade', {id: old.id, o, q: '', p: 0, a: 0, by: 'p', w: lastTrade(o), d: today(), n: ''});
   return html`<${Sheet} t=${old ? 'Sửa tài sản' : 'Thêm tài sản'} left="Hủy" foot=${html`<${Save} on=${save} />`}>
-    ${old && html`<button type="button" class="btn s" style="margin-bottom:14px" onClick=${() => push('sell', {id: old.id, q: '', p: 0, a: 0, by: 'p', w: lastSale(), d: today(), n: ''})}><${Ic} n="i-hand-arrow-down" />Bán, nhận tiền vào ví</button>${old.sq > 0 && html`<p class="dim" style="font-size:.92rem;padding-bottom:12px">Đã bán ${qt(old.sq)} ${old.u || ''}. Số dưới đây là phần còn lại.</p>`}`}
+    ${old && html`<div class=${old.q == null ? '' : 'two'} style="margin-bottom:14px">${old.q != null && html`<button type="button" class="btn s" onClick=${() => go1(-1)}><${Ic} n="i-hand-arrow-up" />Mua thêm</button>`}<button type="button" class="btn s" onClick=${() => go1(1)}><${Ic} n="i-hand-arrow-down" />Bán</button></div>${has ? html`<p class="dim" style="font-size:.92rem;padding-bottom:12px">${[old.bc && `Đã mua ${old.bq ? `${qt(old.bq)} ${old.u || ''}, ` : ''}${vnd(old.bc)} từ ví`, old.sq && `Đã bán ${qt(old.sq)} ${old.u || ''}`].filter(Boolean).join('. ')}. Số dưới đây là phần đang có.</p>` : ''}`}
     <${Pick} id="a-t" label="Loại" v=${f.t} on=${t => setF({t, u: AT[t]?.[2] || '', m: {gold: 'nhan', fx: 'vcb'}[t] || '', p: SRC[t] || SRC[f.t] ? 0 : f.p, d: f.d, n: own})} opts=${Object.entries(AT).map(([k, x]) => [k, x[0]])} />
     ${f.t === 'gold' && html`<${Pick} id="a-m" label="Giá theo" v=${f.m || ''} on=${m => setF({m, n: own, u: m && !Core.GUNIT[f.u] ? 'chỉ' : f.u, p: f.p, d: f.d})} opts=${[...Object.entries(Core.GOLD).map(([k, n]) => [k, `PNJ: ${n}`]), ['', 'Tự nhập giá']]} />`}
     ${fx && html`<${Pick} id="a-k" label="Loại tiền" v=${f.u} on=${u => setF({u, p: 0, n: own})} opts=${Object.entries(Core.FX).map(([k, n]) => [k, `${k}, ${n}`])} /><${Pick} id="a-m" label="Tỷ giá" v=${f.m || ''} on=${m => setF({m, p: Math.round(f.p), d: f.d})} opts=${[['vcb', 'Vietcombank bán ra'], ['', 'Tự nhập giá']]} />`}
@@ -736,38 +748,62 @@ X.asset = ({f}) => {
     ${fx ? html`<${Text} id="a-q" label=${`Số tiền ${f.u}`} v=${f.q} on=${q => setF({q})} ph="1.000" max=${16} />` : part && html`<div class="two"><${Text} id="a-q" label="Số lượng" v=${f.q} on=${q => setF({q})} ph="2,5" max=${16} />${auto ? html`<${Pick} id="a-u" label="Đơn vị" v=${f.u} on=${u => setF({u})} opts=${Object.keys(Core.GUNIT).map(u => [u, u])} />` : html`<${Text} id="a-u" label="Đơn vị" v=${f.u} on=${u => setF({u})} ph="chỉ" max=${12} />`}</div>`}
     ${gp ? html`<${Fact} t=${`${fx ? 'VCB bán ra' : 'PNJ mua vào'}, 1 ${f.u}`} v=${rate(gp)} /><p class="dim" style="font-size:.92rem;padding:8px 0 14px">Kiểm tra lúc ${when(SRC[f.t].v.at)}. Giá tự cập nhật khi mở app có mạng. ${fx ? 'Khi đổi ra tiền Việt, ngân hàng trả theo giá mua vào, thường thấp hơn.' : `Chưa gồm chênh lệch của từng tiệm${f.m[0] === 'n' && f.m !== 'nhan' ? ', tiền công và đá không được tính' : ''}.`}</p>` : html`${auto && html`<p class="cwarn" style="padding-bottom:12px">Chưa lấy được giá ${fx ? 'Vietcombank' : 'PNJ'}${fx && SRC.fx.v ? ` cho ${f.u}` : ''}. Nhập tạm giá ở đây, có mạng app sẽ tự cập nhật.</p>`}<${Money} id="a-p" label=${q == null ? 'Giá trị hiện tại' : `Giá hiện tại của 1 ${one}`} v=${Math.round(f.p)} on=${p => setF({p, d: today()})} /><${DateF} id="a-d" label="Giá của ngày" v=${f.d} on=${d => setF({d})} />`}
     ${bad ? html`<p class="cout" style="padding-bottom:12px">Số lượng chưa đúng, ví dụ 2,5</p>` : q != null && f.p > 0 && html`<p style="font-weight:600;padding-bottom:12px">${qt(q)} ${one} bằng ${vnd(v)}</p>`}
-    <${Money} id="a-c" label=${old?.sq ? 'Tiền đã mua phần còn lại' : 'Tổng tiền đã mua'} v=${f.c} on=${c => setF({c})} hint="Không bắt buộc. Có số này thì app tính được tạm lãi, lỗ." />
-    <p class="dim" style="font-size:.92rem;padding-bottom:12px">Thêm ở đây không trừ tiền trong ví. Nếu vừa mua bằng tiền trong ví, ghi thêm một khoản chi để số dư ví đúng.</p>
-    ${old && html`<button type="button" class="btn s cout" onClick=${() => done([cfgOp({assets: {[old.id]: null}})], `Đã xóa ${old.n}.`, [['cfg', {assets: {[old.id]: raw(old)}}]])}>Xóa tài sản</button>`}<//>`;
+    ${!old && html`<${Pick} id="a-w" label="Tiền mua" v=${f.pw || ''} on=${pw => setF({pw, bd: f.bd || today()})} opts=${[['', 'Đã có từ trước, không trừ ví'], ...D.wal.filter(w => !w.x).map(w => [w.id, `Trả từ ${w.n} (${vnd(D.bal[w.id])})`])]} />`}
+    <${Money} id="a-c" label=${buy ? 'Số tiền đã trả' : has ? 'Tiền đã mua phần đang có' : 'Tổng tiền đã mua'} v=${f.c} on=${c => setF({c})} hint=${buy ? 'Trừ vào ví đã chọn, không tính là khoản chi.' : 'Không bắt buộc. Có số này thì app tính được tạm lãi, lỗ.'} />
+    ${buy && html`<${DateF} id="a-b" label="Ngày mua" v=${f.bd} on=${bd => setF({bd})} />`}
+    ${old && html`<button type="button" class="btn s cout" onClick=${() => done([cfgOp({assets: {[old.id]: null}})], `Đã xóa ${old.n}.`, [['cfg', {assets: {[old.id]: D.cfg.assets[old.id]}}]])}>Xóa tài sản</button>${old.bc > 0 && html`<p class="dim" style="font-size:.92rem;padding-top:8px">Xóa ở đây không trả tiền về ví. Nếu ghi nhầm lần mua, mở lần mua đó rồi xóa.</p>`}`}<//>`;
 };
-/* bán tài sản: tiền vào ví như một lần chuyển, không phải khoản thu */
-const sellW = () => D.wal.filter(w => !w.x && w.t !== 'credit'), lastSale = () => { const l = sellW(), t = Object.values(D.sales).flat().sort((a, b) => (b.s || 0) - (a.s || 0))[0]; return (l.find(w => w.id === t?.w) || l.find(w => w.t === 'bank') || l.find(w => w.t !== 'saving') || l[0])?.id || ''; };
-X.sell = ({f}) => {
-  const old = f.old, x = [...D.assets, ...D.gone].find(x => x.id === f.id); if (!x && !old) return html`<${Sheet} t="Bán tài sản"><p>Tài sản này đã xóa.</p><//>`;
-  const part = x ? x.q != null : !!old.q, lock = !x, have = part && x ? Math.round((x.q + (old?.q || 0)) * 1e6) / 1e6 : 0, cost = x ? (x.c || 0) + (old?.e || 0) : 0, u = x?.u || old?.u || '', one = u || 'đơn vị', name = x?.n || old.p;
-  const qOf = s => part ? Core.readQty(s) : 1, q = qOf(f.q), over = part && x && q > have, e = lock ? old.e || null : q && !over ? Core.costOf(cost, part ? q : null, have) : null;
-  const ref = old ? old.j : x.p, refV = ref && q && !over ? Math.round(ref * q) : 0, gap = f.a - refV, by = old ? 'giá app ghi lúc bán' : x.live ? `giá ${SRC[x.t].say}` : 'giá đang ghi trong app';
-  /* the unit price and the money received follow each other; the one typed last leads, so the exact sum received can always be entered */
-  const upd = p => { const g = {...f, ...p}, n = qOf(g.q); setF({...p, ...(g.by === 'a' ? {p: n ? Math.round(g.a / n) : 0} : {a: n ? Math.min(Core.MAX, Math.round(g.p * n)) : 0})}); };
-  const ws = [...sellW(), ...D.wal.filter(w => w.id === f.w && (w.x || w.t === 'credit'))];
+/* mua thêm hoặc bán tài sản: tiền ra hay vào ví như một lần chuyển, không phải khoản chi hay thu */
+const tradeW = o => D.wal.filter(w => !w.x && (o < 0 || w.t !== 'credit')), lastTrade = o => { const l = tradeW(o), t = traded(o).sort((a, b) => (b.s || 0) - (a.s || 0))[0]; return (l.find(w => w.id === t?.w) || l.find(w => w.t === 'bank') || l.find(w => w.t !== 'saving') || l[0])?.id || ''; };
+X.trade = ({f}) => {
+  const old = f.old, buy = f.o < 0, x = [...D.assets, ...D.gone].find(x => x.id === f.id), act = buy ? 'mua' : 'bán', Act = buy ? 'Mua' : 'Bán'; if (!x && !old) return html`<${Sheet} t=${`${Act} tài sản`}><p>Tài sản này đã xóa.</p><//>`;
+  const part = x ? x.q != null : !!old.q, lock = !x, r6 = v => Math.round(v * 1e6) / 1e6, have = part && x ? buy ? x.q : r6(x.q + (old?.q || 0)) : 0, cost = x && !buy ? (x.c || 0) + (old?.e || 0) : 0, u = x?.u || old?.u || '', one = u || 'đơn vị', name = x?.n || old.p;
+  const qOf = s => part ? Core.readQty(s) : 1, q = lock && part ? old.q : qOf(f.q), over = !buy && part && x && q > have, least = buy && old && x && part ? r6(Math.max(0, old.q - x.q)) : 0, e = buy ? null : lock ? old.e || null : q && !over ? Core.costOf(cost, part ? q : null, have) : null;
+  const ref = old ? old.j : x.p, refV = ref && q && !over ? Math.round(ref * q) : 0, gap = f.a - refV, by = old ? `giá app ghi lúc ${act}` : x.live ? `giá ${SRC[x.t].say}` : 'giá đang ghi trong app';
+  /* the unit price and the sum follow each other; the one typed last leads, so the exact sum can always be entered */
+  const upd = p => { const g = {...f, ...p}, n = lock && part ? old.q : qOf(g.q); setF({...p, ...(g.by === 'a' ? {p: n ? Math.round(g.a / n) : 0} : {a: n ? Math.min(Core.MAX, Math.round(g.p * n)) : 0})}); };
+  const ws = [...tradeW(f.o), ...D.wal.filter(w => w.id === f.w && (w.x || (!buy && w.t === 'credit')))], moved2 = 'Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.';
   const save = () => {
-    if (part && !q) return setF({err: 'Nhập số lượng bán, ví dụ 2,5'}); if (over) return setF({err: `Chỉ còn ${qt(have)} ${one}`}); if (!f.a) return setF({err: 'Nhập giá bán'}); if (!wal(f.w)) return setF({err: 'Chọn ví nhận tiền'}); if (!f.d || f.d > today()) return setF({err: 'Ngày bán không được ở tương lai'});
-    if (old && stale(old)) return setF({err: 'Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.'});
-    const t = {id: old?.id || uid(), k: 'x', o: 1, v: f.id, p: name, q: part ? q : null, u: part ? u : null, a: f.a, e, j: old ? old.j : f.d === today() ? x.p : null, w: f.w, d: f.d, n: f.n.trim(), s: old?.s || Date.now()}, moved = old && month(old.d) !== month(t.d);
-    done([...(moved ? [delOp(old)] : []), [month(t.d), {tx: {[t.id]: pack(t, !!old)}}]], old ? 'Đã sửa lần bán.' : `Đã bán ${name}, ${vnd(t.a)} vào ${wName(t.w)}.`, old ? [...(moved ? [delOp(t)] : []), putOp(old)] : [delOp(t)], () => { pop(); if (top()?.t === 'asset') pop(); });
+    if (part && !q) return setF({err: `Nhập số lượng ${act}, ví dụ 2,5`}); if (over) return setF({err: `Chỉ còn ${qt(have)} ${one}`}); if (q < least) return setF({err: `Đã bán bớt rồi, lần mua này ít nhất là ${qt(least)} ${one}`}); if (!f.a) return setF({err: `Nhập giá ${act}`}); if (!wal(f.w)) return setF({err: buy ? 'Chọn ví trả tiền' : 'Chọn ví nhận tiền'}); if (!f.d || f.d > today()) return setF({err: `Ngày ${act} không được ở tương lai`});
+    if (old && stale(old)) return setF({err: moved2});
+    const t = {id: old?.id || uid(), k: 'x', o: buy ? -1 : 1, v: f.id, p: name, q: part ? q : null, u: part ? u : null, a: f.a, e, j: old ? old.j : f.d === today() ? x.p : null, w: f.w, d: f.d, n: f.n.trim(), s: old?.s || Date.now()}, moved = old && month(old.d) !== month(t.d);
+    done([...(moved ? [delOp(old)] : []), [month(t.d), {tx: {[t.id]: pack(t, !!old)}}]], old ? `Đã sửa lần ${act}.` : buy ? `Đã mua ${name}, trả ${vnd(t.a)} từ ${wName(t.w)}.` : `Đã bán ${name}, ${vnd(t.a)} vào ${wName(t.w)}.`, old ? [...(moved ? [delOp(t)] : []), putOp(old)] : [delOp(t)], () => { pop(); if (top()?.t === 'asset') pop(); });
   };
-  const drop = () => stale(old) ? setF({err: 'Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.'}) : done([delOp(old)], x ? `Đã xóa lần bán. ${name} trở lại phần tài sản.` : 'Đã xóa lần bán.', [putOp(old)]);
-  return html`<${Sheet} t=${old ? 'Sửa lần bán' : 'Bán tài sản'} left="Hủy" foot=${html`<${Save} t=${old ? 'Lưu' : 'Ghi lần bán'} on=${save} />`}>
-    <p style="font-weight:600;padding-bottom:12px">${name}${part && x ? `, ${old ? 'có thể bán' : 'đang có'} ${qt(have)} ${one}` : ''}</p>
-    ${part && (lock ? html`<${Fact} t="Số lượng đã bán" v=${`${qt(old.q)} ${one}`} />` : html`<${Text} id="s-q" label=${`Số lượng bán (${one})`} v=${f.q} on=${q => upd({q})} ph=${qt(have)} max=${16} />${q !== have && html`<button type="button" class="lnk" style="margin:-6px 0 12px" onClick=${() => upd({q: qt(have)})}>Bán hết ${qt(have)} ${one}</button>`}`)}
-    ${part && html`<${Money} id="s-p" label=${`Giá bán thực tế của 1 ${one}`} v=${f.p} on=${p => upd({p, by: 'p'})} />`}
-    <${Money} id="s-a" label=${part ? 'Tiền thực nhận' : 'Giá bán, tiền thực nhận'} v=${f.a} on=${a => upd({a, by: 'a'})} hint=${part ? 'Tự tính từ giá bán. Sửa được nếu bị trừ phí hoặc làm tròn.' : 'Số tiền vào ví sau khi trừ phí, thuế.'} />
-    ${refV > 0 && html`<p class="dim" style="font-size:.95rem;padding-bottom:12px">Theo ${by}: ${vnd(refV)}.${f.a > 0 ? gap ? ` Bán ${gap > 0 ? 'cao' : 'thấp'} hơn ${vnd(Math.abs(gap))} (${(Math.abs(gap) / refV * 100).toLocaleString('vi-VN', {maximumFractionDigits: 1})}%).` : ' Bằng giá này.' : ''}</p>`}
+  const drop = () => {
+    if (stale(old)) return setF({err: moved2}); const l = (D.trades[f.id] || []).filter(t => t.id !== old.id);
+    if (buy && x && (part ? least > 0 : l.some(t => t.o > 0))) return setF({err: 'Tài sản mua lần này đã bán. Xóa lần bán trước.'});
+    /* an asset that came only from this purchase goes with it */
+    const only = buy && x?.y && !l.length && !x.sq && !(D.cfg.assets[f.id].q > 0), was = only && D.cfg.assets[f.id];
+    done([delOp(old), ...(only ? [cfgOp({assets: {[f.id]: null}})] : [])], buy ? `Đã xóa lần mua, tiền trở lại ${wName(old.w)}.` : x ? `Đã xóa lần bán. ${name} trở lại phần tài sản.` : 'Đã xóa lần bán.', [putOp(old), ...(only ? [['cfg', {assets: {[f.id]: was}}]] : [])]);
+  };
+  return html`<${Sheet} t=${old ? `Sửa lần ${act}` : buy ? 'Mua thêm' : 'Bán tài sản'} left="Hủy" foot=${html`<${Save} t=${old ? 'Lưu' : `Ghi lần ${act}`} on=${save} />`}>
+    <p style="font-weight:600;padding-bottom:12px">${name}${part && x ? `, ${old && !buy ? 'có thể bán' : 'đang có'} ${qt(have)} ${one}` : ''}</p>
+    ${part && (lock ? html`<${Fact} t=${`Số lượng đã ${act}`} v=${`${qt(old.q)} ${one}`} />` : html`<${Text} id="s-q" label=${`Số lượng ${act} (${one})`} v=${f.q} on=${q => upd({q})} ph=${buy ? '1' : qt(have)} max=${16} />${!buy && q !== have && html`<button type="button" class="lnk" style="margin:-6px 0 12px" onClick=${() => upd({q: qt(have)})}>Bán hết ${qt(have)} ${one}</button>`}`)}
+    ${part && html`<${Money} id="s-p" label=${`Giá ${act} thực tế của 1 ${one}`} v=${f.p} on=${p => upd({p, by: 'p'})} />`}
+    <${Money} id="s-a" label=${buy ? 'Số tiền đã trả' : part ? 'Tiền thực nhận' : 'Giá bán, tiền thực nhận'} v=${f.a} on=${a => upd({a, by: 'a'})} hint=${part ? `Tự tính từ giá ${act}. Sửa được nếu ${buy ? 'có thêm phí' : 'bị trừ phí'} hoặc làm tròn.` : buy ? '' : 'Số tiền vào ví sau khi trừ phí, thuế.'} />
+    ${refV > 0 && html`<p class="dim" style="font-size:.95rem;padding-bottom:12px">Theo ${by}: ${vnd(refV)}.${f.a > 0 ? gap ? ` ${Act} ${gap > 0 ? 'cao' : 'thấp'} hơn ${vnd(Math.abs(gap))} (${(Math.abs(gap) / refV * 100).toLocaleString('vi-VN', {maximumFractionDigits: 1})}%).` : ' Bằng giá này.' : ''}</p>`}
     ${e > 0 && f.a > 0 && html`<p style="font-weight:600;padding-bottom:12px">${f.a < e ? 'Lỗ' : 'Lãi'} ${vnd(Math.abs(f.a - e))} so với ${vnd(e)} đã mua</p>`}
-    <${Pick} id="s-w" label="Tiền vào ví" v=${f.w} on=${w => setF({w})} opts=${ws.map(w => [w.id, `${w.n} (${vnd(D.bal[w.id])})`])} />
-    <${DateF} id="s-d" label="Ngày bán" v=${f.d} on=${d => setF({d})} /><${Text} id="s-n" label="Ghi chú" v=${f.n} on=${n => setF({n})} ph="Không bắt buộc, ví dụ tên tiệm" max=${80} />
-    <p class="dim" style="font-size:.92rem;padding-bottom:12px">Tiền bán được cộng vào ví nhưng không tính là khoản thu, vì chỉ là đổi tài sản ra tiền.</p>
-    ${old && html`<button type="button" class="btn s cout" onClick=${drop}>Xóa lần bán</button>`}<//>`;
+    <${Pick} id="s-w" label=${buy ? 'Trả từ ví' : 'Tiền vào ví'} v=${f.w} on=${w => setF({w})} opts=${ws.map(w => [w.id, `${w.n} (${vnd(D.bal[w.id])})`])} />
+    <${DateF} id="s-d" label=${`Ngày ${act}`} v=${f.d} on=${d => setF({d})} /><${Text} id="s-n" label="Ghi chú" v=${f.n} on=${n => setF({n})} ph="Không bắt buộc, ví dụ tên tiệm" max=${80} />
+    <p class="dim" style="font-size:.92rem;padding-bottom:12px">${buy ? 'Tiền mua được trừ khỏi ví nhưng không tính là khoản chi, vì chỉ là đổi tiền lấy tài sản.' : 'Tiền bán được cộng vào ví nhưng không tính là khoản thu, vì chỉ là đổi tài sản ra tiền.'}</p>
+    ${old && html`<button type="button" class="btn s cout" onClick=${drop}>Xóa lần ${act}</button>`}<//>`;
+};
+/* tài sản ròng theo tháng: tính lại từ sổ và giá từng tháng, không lưu riêng số nào */
+function netMonths() {
+  const now = cur(), first = periodOf(D.tx.at(-1).d), from = [addM(first, -1), addM(now, -12)].sort()[1], stored = rows(D.cfg.assets), out = []; if (from >= now) return [];
+  const hist = x => { const m = today().slice(0, 7), v = liveP(x); if (!v) return {...x.h, [(x.d || m).slice(0, 7)]: x.p}; const k = x.t === 'gold' ? 'buy' : 'sell', f = x.t === 'gold' ? Core.goldPrice : Core.fxPrice, h = {}; for (const [y, o] of Object.entries(SRC[x.t].v.hist || {})) { const p = f(x, {[k]: o}); if (p) h[y] = p; } return {...h, [m]: v}; }, hs = new Map(stored.map(x => [x.id, hist(x)]));
+  for (let ym = from; ym < now; ym = addM(ym, 1)) out.push({ym, start: ym < first, v: Core.netAt({wallets: D.wal, txs: D.tx, debts: D.debts, assets: stored, price: x => Core.priceIn(hs.get(x.id), ym)}, range(ym)[1]), kept: total(listOf(ym)).net});
+  return [...out, {ym: now, v: D.worth.net, kept: total(listOf(now)).net}];
+}
+const NetLine = () => {
+  const [sel, pick] = useState(null); if (S.hide) return html`<p class="dim" style="padding-top:10px;font-size:.92rem">Đang ẩn tổng tài sản. Bấm con mắt ở Tổng quan để xem biểu đồ.</p>`;
+  const l = netMonths(), n = l.length - 1; if (n < 1) return ''; const i = Math.min(sel ?? n, n), c = l[i], b = l[i - 1], d = b ? c.v - b.v : 0, rest = d - c.kept;
+  const max = Math.max(...l.map(x => x.v)), min = Math.min(...l.map(x => x.v)), raw = Math.max((max - min) / 2, Math.abs(max) * .01, 1000), p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find(x => x * p >= raw) * p, lo = Math.floor(min / step) * step, hi = Math.max(Math.ceil(max / step) * step, lo + step), ticks = Array.from({length: Math.round((hi - lo) / step) + 1}, (_, k) => lo + k * step), H = 130, y = v => (hi - v) / (hi - lo) * H, X1 = k => k / n * 100;
+  const short = v => { const a = Math.abs(v), s = a >= 1e9 ? [1e9, ' tỷ'] : a >= 1e6 ? [1e6, ' tr'] : [1e3, 'k']; return v ? (v < 0 ? '−' : '') + (a / s[0]).toLocaleString('vi-VN', {maximumFractionDigits: 2}) + s[1] : '0'; }, name = x => x.start ? 'Lúc bắt đầu' : perName(x.ym), sgn = v => (v < 0 ? '−' : v ? '+' : '') + vnd(Math.abs(v)), at = e => { const r = e.currentTarget.getBoundingClientRect(); pick(Math.max(0, Math.min(n, Math.round((e.clientX - r.left) / r.width * n)))); };
+  return html`<div class="line nl"><div class="pick" aria-live="polite"><b>${name(c)}: ${vnd(c.v)}</b>${b && html`<span class=${d < 0 ? 'cout' : 'cin'}>${d ? sgn(d) : 'Không đổi'}</span>`}</div>
+    <div class="nlp"><div class="plotl" tabindex="0" role="slider" aria-label="Tài sản ròng theo tháng" aria-valuemin="0" aria-valuemax=${n} aria-valuenow=${i} aria-valuetext=${`${name(c)}: ${vnd(c.v)}`} onPointerDown=${at} onPointerMove=${e => (e.buttons || e.pointerType === 'mouse') && at(e)} onKeyDown=${e => { const k = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (k) { e.preventDefault(); pick(Math.max(0, Math.min(n, i + k))); } }}>${ticks.map(v => html`<em style=${`top:${y(v)}px`}>${short(v)}</em>`)}<svg viewBox=${`0 0 100 ${H}`} preserveAspectRatio="none" aria-hidden="true">${ticks.map(v => html`<path class="g" d=${`M0 ${y(v)}H100`} />`)}<path class="v" d=${l.map((x, k) => `${k ? 'L' : 'M'}${X1(k)} ${y(x.v)}`).join('')} /></svg><s style=${`left:${X1(i)}%`}></s><i style=${`left:${X1(i)}%;top:${y(c.v)}px`}></i></div><div class="dx"><span>${l[0].start ? 'Bắt đầu' : `T${+l[0].ym.slice(5)}/${l[0].ym.slice(2, 4)}`}</span><span>T${+l[n].ym.slice(5)}/${l[n].ym.slice(2, 4)}</span></div></div>
+    ${b && d !== 0 && html`<p class="dim" style="font-size:.92rem;padding-top:8px">Thu trừ chi ${sgn(c.kept)}${rest ? `, giá tài sản và khoản khác ${sgn(rest)}` : ''}.</p>`}
+    <p class="dim" style="font-size:.85rem;padding-top:6px">${D.assets.length ? 'Tháng chưa có giá tài sản thì dùng giá gần nhất. ' : ''}Tài sản có từ trước và số dư ban đầu được tính từ lúc bắt đầu.</p></div>`;
 };
 /* dự báo dòng tiền */
 X.fore = ({f}) => {
@@ -1223,7 +1259,7 @@ const KN = {e: 'Chi', i: 'Thu', t: 'Chuyển ví'};
 const tableTx = () => [['Ngày', 'Loại', 'Danh mục', 'Nội dung', 'Ví', 'Thu', 'Chi', 'Chuyển, vay nợ', 'Nhãn'], ...[...D.tx].reverse().map(t => [{d: t.d}, KN[t.k] || kindOf(t).t, t.c ? cat(t.c).n : '', t.k === 'e' || t.k === 'i' ? t.n || '' : title(t), t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : wName(t.w), t.k === 'i' ? t.a : '', t.k === 'e' ? t.a : '', t.k === 't' ? t.a : t.k === 'x' ? t.a * t.o : '', t.l || ''])];
 async function exportX() {
   const ms = Object.keys(D.per).sort().map(ym => { const s = total(D.per[ym]); return [perName(ym), s.i, s.e, s.net]; });
-  const data = xlsx([{name: 'Giao dịch', w: [12, 11, 16, 30, 24, 15, 15, 17, 18], rows: tableTx()}, {name: 'Theo tháng', w: [16, 16, 16, 16], rows: [['Tháng', 'Thu', 'Chi', 'Còn lại'], ...ms]}, {name: 'Ví', w: [26, 24, 18], rows: [['Ví', 'Loại', 'Số dư'], ...D.wal.map(w => [w.n, WT[w.t][0], D.bal[w.id]])]}, ...(D.debts.length ? [{name: 'Vay, cho vay', w: [24, 12, 16, 16, 16, 14, 14], rows: [['Người', 'Loại', 'Số tiền', 'Đã trả', 'Còn lại', 'Ngày vay', 'Hẹn trả'], ...D.debts.map(d => [d.who, d.dir === 'lend' ? 'Cho vay' : 'Đi vay', d.a, d.got, d.left, d.d ? {d: d.d} : '', d.due ? {d: d.due} : ''])]}] : []), ...(D.assets.length ? [{name: 'Tài sản khác', w: [26, 16, 12, 12, 16, 18, 14, 18], rows: [['Tên', 'Loại', 'Số lượng', 'Đơn vị', 'Giá', 'Giá trị', 'Giá ngày', 'Tiền đã mua'], ...D.assets.map(x => [x.n, (AT[x.t] || AT.other)[0], x.q == null ? '' : qt(x.q), x.u || '', x.p, x.v, {d: x.d}, x.c || ''])]}] : []), ...(Object.keys(D.sales).length ? [{name: 'Tài sản đã bán', w: [12, 26, 12, 12, 18, 18, 18, 18, 24], rows: [['Ngày', 'Tên', 'Số lượng', 'Đơn vị', 'Tiền nhận', 'Giá app lúc bán', 'Tiền đã mua', 'Lãi, lỗ', 'Vào ví'], ...Object.values(D.sales).flat().sort((a, b) => a.d < b.d ? -1 : 1).map(t => [{d: t.d}, t.p || '', t.q ? qt(t.q) : '', t.u || '', t.a, t.j || '', t.e || '', gain(t) ?? '', wName(t.w)])]}] : [])]);
+  const data = xlsx([{name: 'Giao dịch', w: [12, 11, 16, 30, 24, 15, 15, 17, 18], rows: tableTx()}, {name: 'Theo tháng', w: [16, 16, 16, 16], rows: [['Tháng', 'Thu', 'Chi', 'Còn lại'], ...ms]}, {name: 'Ví', w: [26, 24, 18], rows: [['Ví', 'Loại', 'Số dư'], ...D.wal.map(w => [w.n, WT[w.t][0], D.bal[w.id]])]}, ...(D.debts.length ? [{name: 'Vay, cho vay', w: [24, 12, 16, 16, 16, 14, 14], rows: [['Người', 'Loại', 'Số tiền', 'Đã trả', 'Còn lại', 'Ngày vay', 'Hẹn trả'], ...D.debts.map(d => [d.who, d.dir === 'lend' ? 'Cho vay' : 'Đi vay', d.a, d.got, d.left, d.d ? {d: d.d} : '', d.due ? {d: d.due} : ''])]}] : []), ...(D.assets.length ? [{name: 'Tài sản khác', w: [26, 16, 12, 12, 16, 18, 14, 18], rows: [['Tên', 'Loại', 'Số lượng', 'Đơn vị', 'Giá', 'Giá trị', 'Giá ngày', 'Tiền đã mua'], ...D.assets.map(x => [x.n, (AT[x.t] || AT.other)[0], x.q == null ? '' : qt(x.q), x.u || '', x.p, x.v, {d: x.d}, x.c || ''])]}] : []), ...(traded(-1).length ? [{name: 'Tài sản đã mua', w: [12, 26, 12, 12, 18, 18, 24], rows: [['Ngày', 'Tên', 'Số lượng', 'Đơn vị', 'Tiền trả', 'Giá app lúc mua', 'Từ ví'], ...traded(-1).reverse().map(t => [{d: t.d}, t.p || '', t.q ? qt(t.q) : '', t.u || '', t.a, t.j || '', wName(t.w)])]}] : []), ...(traded(1).length ? [{name: 'Tài sản đã bán', w: [12, 26, 12, 12, 18, 18, 18, 18, 24], rows: [['Ngày', 'Tên', 'Số lượng', 'Đơn vị', 'Tiền nhận', 'Giá app lúc bán', 'Tiền đã mua', 'Lãi, lỗ', 'Vào ví'], ...traded(1).reverse().map(t => [{d: t.d}, t.p || '', t.q ? qt(t.q) : '', t.u || '', t.a, t.j || '', t.e || '', gain(t) ?? '', wName(t.w)])]}] : [])]);
   try { await DL.save({filename: `${FILE}-${today()}.xlsx`, data}); setF({msg: 'Đã xuất file'}); }
   catch (e) { setF({msg: e?.code === 'declined' ? 'Đã hủy' : e?.code === 'rate_limited' ? 'Đợi một chút rồi bấm lại' : 'Máy này không lưu được file, thử mở trên máy tính'}); }
 }

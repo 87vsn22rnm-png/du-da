@@ -257,3 +257,5 @@ input::placeholder{color:var(--dim);opacity:.75}
 .src .l,.cr b{overflow-wrap:anywhere}
 .bk1{padding:14px 0;border-bottom:1px solid var(--line)}.bk1 .l{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.bk1 .l b{overflow-wrap:anywhere;min-width:0}.bk1 .am{flex:none;font-weight:700;white-space:nowrap}.bk1 p{font-size:.88rem;padding:2px 0 8px}.bk1 select{width:100%}
 .wrapc{display:flex;flex-wrap:wrap;gap:8px}.det .chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
+/* tài sản ròng theo tháng */
+.nlp{margin-left:3.6rem;margin-right:8px;padding-top:8px}.nlp em{position:absolute;right:100%;margin:-.7em 10px 0 0;font-style:normal;font-size:.8rem;color:var(--dim);white-space:nowrap}.plotl .g{stroke:var(--line);stroke-width:1}
