@@ -1,5 +1,8 @@
 # Các phiên bản
 
+## 2.13.0 (bản TEST, chờ duyệt)
+- Chuyến đi chọn được một hũ để trừ. Mọi khoản chi của chuyến, kể cả khoản đã ghi, trừ vào hũ đó thay vì theo danh mục.
+
 ## 2.12.0 (1/1/2027)
 - Ví bị âm được báo ở Tổng quan, kèm ba cách sửa: ghi bù lần rút tiền, đổi ví cho nhiều khoản một lúc, nhập số tiền đang có thật. App không tự sửa.
 - Báo ngay khi một khoản vừa ghi làm ví xuống âm. Tài khoản có thấu chi thì tắt nhắc được.

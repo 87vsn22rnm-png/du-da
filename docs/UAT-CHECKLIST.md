@@ -20,6 +20,10 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.13**
+- [ ] Sửa chuyến đi, chọn Trừ vào hũ: hũ đó giảm đúng số đã chi của chuyến, các hũ khác tăng lại.
+- [ ] Ghi một khoản mới trong chuyến: đúng hũ đó bị trừ.
+
 **Mới ở 2.12**
 - [ ] Tổng quan báo ví đang âm. Bấm vào thấy ba cách sửa.
 - [ ] Nhập số tiền đang có thật: ví đúng số đó, tổng thu chi tháng không đổi.

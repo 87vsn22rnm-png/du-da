@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử
 
+## 2.13.0
+39/39 test tính toán, 95/95 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Chuyến đi trừ vào một hũ: khoản cũ, khoản mới, đổi tên, gộp hũ, xóa chuyến, hoàn tác | PASS |
+| Chưa lập hũ thì chuyến đi như trước | PASS |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.12.0
 38/38 test tính toán, 93/93 test trên app.
 

@@ -194,3 +194,7 @@ test('since when a wallet is below zero', () => {
   const w = {id: 'a', o: 100}, t = (k, a, d, o = {}) => ({k, a, d, w: 'a', ...o}), f = (l, x = w) => C.negSince(x, l);
   A.equal(f([t('e', 50, '2026-12-01')]), null); A.equal(f([t('e', 50, '2026-12-03'), t('e', 90, '2026-12-02')]), '2026-12-03'); A.equal(f([t('e', 150, '2026-12-01'), t('t', 60, '2026-12-02', {w: 'b', to: 'a'}), t('x', 20, '2026-12-04', {o: -1})]), '2026-12-04'); A.equal(f([t('e', 150, '2026-12-01'), t('i', 60, '2026-12-01')]), null); A.equal(f([], {id: 'a', o: -5}), '');
 });
+test('jars: a trip takes its spending from the jar it names', () => {
+  const J = {l: {a: {n: 'A', s: 1}, b: {n: 'B', s: 2}, c: {n: 'C', s: 3, to: 'b'}}, v: {'2026-12-01': {a: 100}}, c: {an: 'a'}}, tx = [{k: 'i', c: 'luong', a: 1000, d: '2026-12-01'}, {k: 'e', c: 'an', a: 100, d: '2026-12-02', l: 'Đi'}, {k: 'e', c: 'xe', a: 50, d: '2026-12-02', l: 'Đi'}, {k: 'e', c: 'an', a: 7, d: '2026-12-02'}, {k: 'e', c: 'an', a: 999, d: '2026-11-02', l: 'Đi'}], f = trips => { const r = C.jars(J, tx, {today: '2026-12-15', inMonth: () => true, trips}); return [...r.list.map(j => j.bal), r.free]; };
+  A.deepEqual(f(), [893, 0, 50]); A.deepEqual(f({'Đi': 'b'}), [993, -150, 0]); A.deepEqual(f({'Đi': 'c'}), [993, -150, 0]); A.deepEqual(f({'Đi': 'mất'}), [893, 0, 50]); A.deepEqual(f({khác: 'b'}), [893, 0, 50]);
+});
