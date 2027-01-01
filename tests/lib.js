@@ -10,7 +10,7 @@ const serve = (mounts, swap = {}) => new Promise(ok => { const s = http.createSe
   let b = fs.readFileSync(f); for (const k in swap) if (f.endsWith(k)) b = Buffer.from(swap[k](b.toString()));
   r.writeHead(200, {'content-type': T[path.extname(f)] || 'text/plain', 'cache-control': 'no-store'}); r.end(b); }).listen(0, () => ok({s, url: `http://localhost:${s.address().port}`, swap, stop: () => { s.close(); s.closeAllConnections(); }})); });
 const phone = devices['iPhone 13']; delete phone.defaultBrowserType;
-const pad = async (p, a) => { for (const c of String(a)) await p.click(`.pad button[aria-label="${c}"]`); };
+const pad = async (p, a) => { if (!await p.locator('.pad').count()) await p.click('.amt .a0'); for (const c of String(a)) await p.click(`.pad button[aria-label="${c}"]`); };
 const docs = (p, k = 'sotc-may') => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), k);
 const txs = async p => Object.entries(await docs(p)).filter(([k]) => k !== 'cfg').flatMap(([m, v]) => Object.entries(v.tx || {}).filter(([, t]) => t).map(([id, t]) => ({...t, id, m})));
 module.exports = {ROOT, serve, chromium, phone, pad, docs, txs};

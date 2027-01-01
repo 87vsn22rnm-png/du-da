@@ -4,7 +4,7 @@ const {ROOT, serve, chromium, phone, pad, docs, txs} = require('./lib');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-')), cases = [], T = (id, name, f, o = {}) => cases.push({id, name, f, o});
 const NOW = '2026-12-15T10:00:00';
 const seed = () => ({cfg: {started: true, wallets: {tm: {n: 'Tiền mặt', t: 'cash', o: 1000000, s: 1}, nh: {n: 'Ngân hàng', t: 'bank', o: 5000000, s: 2}}}});
-const save = p => p.click('.pad .ok'), cat = (p, n) => p.click(`.cg button:has-text("${n}")`), toast = p => p.textContent('.toast p');
+const save = p => p.click('.pad .ok, .sh.tx .ft .btn'), cat = (p, n) => p.click(`.cg button:has-text("${n}")`), toast = p => p.textContent('.toast p');
 const add = async (p, a, c, k) => { await p.click('.add'); if (k) await p.click(`.shh [role=radio]:has-text("${k}")`); await pad(p, a); if (c) await cat(p, c); await save(p); await p.waitForSelector('.sh', {state: 'detached'}); };
 const bal = async (p, w) => { await p.click('.nb button:has-text("Tổng quan")'); return +(await p.locator(`.row:has(b:text-is("${w}")) .am`).last().textContent()).replace(/\./g, '').replace('−', '-'); };
 const sums = async p => { await p.click('.nb button:has-text("Báo cáo")'); return (await p.locator('.sum3 b').allTextContents()).map(s => +s.replace(/\./g, '')); };

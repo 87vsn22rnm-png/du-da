@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử
 
+## 2.8.1
+33/33 test tính toán, 83/83 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Bàn phím số chỉ hiện khi chạm số tiền, chạm chỗ khác thì ẩn, lưu thiếu số thì tự mở | PASS |
+| Khung màn hình trên iPhone thật, người dùng xác nhận ở bản 2.8.0 | PASS |
+| Bàn phím số trên điện thoại thật | NOT TESTED |
+
 ## 2.8.0
 33/33 test tính toán, 82/82 test trên app.
 
