@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef} = htmPreact;
-const VER = '2.6.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.6.1', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -443,7 +443,7 @@ function Home() {
     <button type="button" class="net" onClick=${() => push('worth')}><span class="lab">Tài sản ròng ước tính</span><${Big} n=${w.net} /></button>
     <div class="io">${tile(0, '', 'Tổng số dư ví', w.wallets, () => push('worth'))}${tile(0, '', 'Tiền khả dụng', w.free, () => push('worth'))}
       ${tile(0, 'b-arrow-down-left', `Thu tháng ${m}`, s.i, () => go('book', {fk: 'i', fw: '', fc: '', fl: '', q: '', ym: null}))}${tile(0, 'b-arrow-up-right', `Chi tháng ${m}`, s.e, () => go('book', {fk: 'e', fw: '', fc: '', fl: '', q: '', ym: null}))}</div>
-    ${keep != null ? html`<${Meter} v=${Math.max(0, keep)} max=${1} /><p class="sub">${keep >= 0 ? `Giữ lại ${Math.round(keep * 100)}% thu nhập tháng này` : `Chi nhiều hơn thu ${vnd(s.e - s.i)}`}</p>` : html`<p class="sub">Chưa ghi khoản thu nào trong tháng ${m}</p>`}
+    ${keep != null ? html`<${Meter} v=${Math.max(0, keep)} max=${1} /><p class="sub">${keep >= 0 ? `Giữ lại ${Math.round(keep * 100)}% thu nhập tháng này` : `Chi nhiều hơn thu ${vnd(s.e - s.i)}`}</p>` : ''}
   </div></section>
   <div class="w">
     <section class="sec"><${Left} /></section>
@@ -474,7 +474,8 @@ const payRec = r => openTx({k: r.k, a: r.a, c: r.c, w: wal(r.w) ? r.w : lastW(r.
 const Left = () => {
   if (!D.bud.all) return html`<button type="button" class="zone ask" onClick=${() => push('bud', {c: 'all', v: 0})}><${Tile} i="target" c="0" /><span class="tx"><b>Đặt hạn mức chi tháng</b><span>Để biết mỗi ngày còn được tiêu bao nhiêu</span></span><${Ic} n="b-caret-right" /></button>`;
   const e = total(listOf(cur())).e, left = D.bud.all - e, n = days(today(), range(cur())[1]) + 1;
-  return html`<button type="button" class="zone" onClick=${() => go('plan', {plan: 'bud'})}><span class="dim">${left >= 0 ? 'Còn được chi' : 'Đã vượt hạn mức'}</span><span class=${left < 0 ? 'cout' : ''}><${Fig} n=${Math.abs(left)} /></span><${Meter} v=${e} max=${D.bud.all} cls=${lvl(e, D.bud.all)} /><span>${left >= 0 ? (n > 1 ? `Khoảng ${vnd(Math.floor(left / n / 1000) * 1000)} mỗi ngày trong ${n} ngày tới` : 'Hôm nay là ngày cuối của tháng này') : `Đã chi ${num(e)} trên ${vnd(D.bud.all)}`}</span></button>`;
+  return html`<button type="button" class="zone left" onClick=${() => go('plan', {plan: 'bud'})}><span class="lr"><span><span class="dim">${left >= 0 ? 'Còn được chi' : 'Đã vượt hạn mức'}</span><span class=${left < 0 ? 'cout' : ''}><${Fig} n=${Math.abs(left)} /></span></span>
+    <span class="pd">${left >= 0 ? n > 1 ? html`<b>${vnd(Math.floor(left / n / 1000) * 1000)}/ngày</b><span class="dim">trong ${n} ngày tới</span>` : html`<span class="dim">Hôm nay là ngày cuối tháng</span>` : html`<b>${num(e)}</b><span class="dim">đã chi trên ${vnd(D.bud.all)}</span>`}</span></span><${Meter} v=${e} max=${D.bud.all} cls=${lvl(e, D.bud.all)} /></button>`;
 };
 const lvl = (v, m) => v > m ? 'w3' : v >= m * .8 ? 'w2' : '';
 const DayList = ({list}) => { const out = []; let d = ''; for (const t of list) { if (t.d !== d) { d = t.d; const e = listDay(list, d); out.push(html`<div class="day" key=${'d' + d}><span>${dLabel(d)}</span>${e > 0 && html`<span>${hid('−' + nf(e))}</span>`}</div>`); } out.push(html`<${Row} t=${t} key=${t.id} />`); } return html`<div>${out}</div>`; };
@@ -1279,6 +1280,18 @@ const note = () => {
   const last = Math.max(ls.get('sotc-luu') || 0, ls.get('sotc-dau') || 0), gap = Math.floor((Date.now() - last) / 864e5), n = every() && gap >= every() ? NEW() : 0;
   return D.tx.length > 9 && n ? [`${gap} ngày chưa sao lưu, có ${n} khoản mới.`, () => push('bk'), 'Sao lưu'] : null;
 };
+/* An app opened from the iPhone home screen can be told a height that is short by exactly the status bar, which leaves an empty band under the tabs.
+   Only that exact case is corrected: the shell then reaches the real bottom of the screen. */
+function frame() {
+  const on = navigator.standalone === true && innerHeight > innerWidth; if (on && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  const bar = parseFloat(getComputedStyle(root, '::before').height) || 0, gap = on ? Math.max(screen.height, screen.width) - innerHeight : 0;
+  document.documentElement.style.setProperty('--gap', (bar > 15 && Math.abs(gap - bar) <= 6 ? gap : 0) + 'px');
+}
+if (navigator.standalone === true) {
+  for (const e of ['resize', 'orientationchange', 'pageshow']) addEventListener(e, () => { frame(); setTimeout(frame, 350); });
+  document.addEventListener('visibilitychange', () => document.hidden || setTimeout(frame, 100)); document.addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { scrollTo(0, 0); frame(); } }, 350));
+  frame(); setTimeout(frame, 400); setTimeout(frame, 1500);
+}
 let pageKey = '', page = null;
 function App() {
   /* the page behind a sheet is kept as is while only the sheet changes, so typing stays quick */
