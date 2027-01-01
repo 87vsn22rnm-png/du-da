@@ -1,6 +1,10 @@
 # Các phiên bản
 
-## 2.3.0 (bản TEST, chờ duyệt)
+## 2.3.1 (bản TEST, chờ duyệt)
+- Vay, cho vay: nút sửa dễ thấy hơn. Đổi được chiều cho vay thành đi vay, chuyển riêng một lần vay hay trả sang người khác.
+- Sửa: đổi tên người thì tên trong khoản tiền lãi đi kèm đổi theo.
+
+## 2.3.0 (bản TEST)
 **Mới**
 - Gắn nhãn cho khoản thu, chi: gom các khoản của một chuyến đi hay một dịp, xem tổng và chi vào đâu, lọc mọi tháng, đổi tên, gộp.
 - Tách một hóa đơn vào nhiều danh mục. Nhập sao kê nhận ra hóa đơn đã tách là một dòng.

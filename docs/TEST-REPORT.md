@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử
 
+## 2.3.1
+26/26 test tính toán, 67/67 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Sửa tên người vay, tên trong tiền lãi đổi theo, hoàn tác | PASS |
+| Đổi cho vay thành đi vay, số dư ví tính lại, hoàn tác | PASS |
+| Chuyển một lần vay hay trả sang người khác; chặn khi đã trả nhiều hơn số vay | PASS |
+
 ## 2.3.0
 26/26 test tính toán, 63/63 test trên app. Các mục của bản trước chạy lại đều PASS.
 

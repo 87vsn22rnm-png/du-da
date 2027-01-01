@@ -21,6 +21,8 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
 **Mới ở 2.3**
+- [ ] Kế hoạch, Vay / cho vay: sửa tên, đổi chiều vay, rồi Hoàn tác. Số dư ví đúng.
+- [ ] Mở một lần cho vay ghi nhầm, bấm Đổi người.
 - [ ] Ghi vài khoản cùng một nhãn. Ở Báo cáo, mục Theo nhãn, tổng đúng.
 - [ ] Ghi một hóa đơn rồi Tách mục. Số dư ví chỉ trừ đúng tổng hóa đơn.
 - [ ] Bấm Tài sản ròng, thêm vàng hoặc xe. Tài sản ròng tăng, tiền khả dụng không đổi.
