@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử
 
+## 2.10.0
+37/37 test tính toán, 89/89 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Lập hũ, tự chia, tự trừ, sửa và xóa khoản, tỷ lệ lẻ, không mất đồng nào khi làm tròn | PASS |
+| Đổi tỷ lệ, gộp hũ, chuyển giữa hũ, đổi danh mục, hoàn tác, ngừng, sao lưu | PASS |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.9.0
 36/36 test tính toán, 86/86 test trên app.
 

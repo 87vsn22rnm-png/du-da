@@ -30,6 +30,9 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.10
+Sổ có thêm `cfg.jars`: `l` (hũ), `v` (tỷ lệ theo ngày bắt đầu), `c` (danh mục thuộc hũ), `x` (loại thu nhập được chia), `m` (chuyển giữa hũ), `off`. Số tiền trong hũ luôn tính từ giao dịch, không lưu riêng. Giao dịch và ví không đổi. Bản cũ hơn bỏ qua phần này.
+
 ## V2.9
 Sổ có thêm `cfg.trips`: `n` (tên, cũng là nhãn), `cu`, `from`, `to`, `b` (ngân sách), `off`. Giao dịch không đổi cấu trúc. File tỷ giá có thêm `days`, giữ 90 ngày. Bản cũ hơn bỏ qua các phần này, số dư không đổi.
 

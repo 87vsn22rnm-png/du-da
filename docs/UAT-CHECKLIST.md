@@ -20,6 +20,11 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.10**
+- [ ] Lập hũ, ghi một khoản thu: các hũ tăng đúng tỷ lệ, số dư ví chỉ tăng đúng khoản thu.
+- [ ] Ghi một khoản chi: đúng hũ bị trừ.
+- [ ] Đổi tỷ lệ từ hôm nay: các hũ không nhảy số.
+
 **Mới ở 2.9**
 - [ ] Tạo chuyến đi THB: bấm dấu cộng thấy sẵn THB và nhãn của chuyến.
 - [ ] Kết thúc chuyến đi: bấm dấu cộng trở lại VND.
