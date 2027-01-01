@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.12.0 (bản TEST, chờ duyệt)
+## 2.12.0 (1/1/2027)
 - Ví bị âm được báo ở Tổng quan, kèm ba cách sửa: ghi bù lần rút tiền, đổi ví cho nhiều khoản một lúc, nhập số tiền đang có thật. App không tự sửa.
 - Báo ngay khi một khoản vừa ghi làm ví xuống âm. Tài khoản có thấu chi thì tắt nhắc được.
 - Sửa lỗi: ví đang âm, mở Sửa ví rồi nhập số tiền thật thì số đó vẫn bị lưu thành số âm.
