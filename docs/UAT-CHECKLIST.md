@@ -20,6 +20,11 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.12**
+- [ ] Tổng quan báo ví đang âm. Bấm vào thấy ba cách sửa.
+- [ ] Nhập số tiền đang có thật: ví đúng số đó, tổng thu chi tháng không đổi.
+- [ ] Đổi ví cho vài khoản rồi bấm Hoàn tác: hai ví về số cũ.
+
 **Mới ở 2.11**
 - [ ] Kế hoạch không còn tab Để dành. Ví để dành cũ (nếu có) nằm trong danh sách ví, đúng số dư.
 - [ ] Mở một hũ, bấm Sửa, đặt số tiền cần có và ngày: thấy phần trăm và số cần mỗi tháng.

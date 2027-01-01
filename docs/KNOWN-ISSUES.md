@@ -40,3 +40,4 @@
 | 36 | Chỉ một chuyến đi được bật cùng lúc. Hai chuyến trùng ngày thì chuyến đi sau được dùng. | Kết thúc chuyến kia |
 | 37 | Hũ là cách phân bổ, không phải ví. Tổng các hũ có thể khác tổng số dư ví, vì hũ chỉ tính thu chi từ ngày bắt đầu. | Chọn ngày bắt đầu trùng ngày nhận lương |
 | 38 | Một danh mục chỉ thuộc một hũ. | Chuyển giữa các hũ khi cần |
+| 39 | Đổi ví cho nhiều khoản chỉ áp dụng cho thu và chi, không gồm vay nợ, chuyển ví, mua bán tài sản. | Mở từng khoản để sửa |

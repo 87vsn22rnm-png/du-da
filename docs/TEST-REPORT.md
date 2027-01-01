@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## 2.12.0
+38/38 test tính toán, 93/93 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Báo ví âm, ghi bù lần rút, nhập số tiền thật, hoàn tác | PASS |
+| Đổi ví cho nhiều khoản, hóa đơn tách mục đi cùng nhau, khoản lãi vay không bị đổi | PASS |
+| Sửa ví đang âm thành số dương; tài khoản được phép âm | PASS |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.11.1
 Bỏ nút 000 cạnh ô nhập tiền: PASS. Chạy lại đủ 37/37 và 90/90.
 

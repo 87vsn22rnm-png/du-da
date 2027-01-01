@@ -190,3 +190,7 @@ test('jars: every đồng of an income lands in a jar, shares by day, merged jar
   A.deepEqual(r.list.map(j => [j.id, j.p, j.bal, j.in, j.out]), [['a', 70, 500 + 700 - 200 - 100, 1200, 200], ['b', 30, 300 + 200 + 300 - 60 + 100, 800, 60]]); A.equal(r.free, 40); A.equal(r.mIn, 2000); A.equal(r.sum, 2000 - 260); A.equal(C.jars({...J, x: {hoan: 1, thuong: 0}}, tx, now).mIn, 1500); A.equal(C.jars({...J, off: 1}, tx, now), null); A.equal(C.jars(null, tx, now), null); A.equal(C.jars({l: {a: {n: 'A'}}}, tx, now), null);
   A.deepEqual(C.jarPlan(null, '2026-12-01', '2026-12-01', {a: 100}), {'2026-12-01': {a: 100}}); A.deepEqual(C.jarPlan({'2026-12-01': {a: 1}, '2026-12-10': {a: 2}, x: null}, '2026-12-01', '2026-12-15', {a: 3}), {'2026-12-01': {a: 1}, '2026-12-10': {a: 2}, '2026-12-15': {a: 3}}); A.deepEqual(C.jarPlan({'2026-11-01': {a: 1}, '2026-12-10': {a: 2}}, '2026-11-20', '2026-12-01', {a: 3}), {'2026-11-20': {a: 1}, '2026-12-01': {a: 3}});
 });
+test('since when a wallet is below zero', () => {
+  const w = {id: 'a', o: 100}, t = (k, a, d, o = {}) => ({k, a, d, w: 'a', ...o}), f = (l, x = w) => C.negSince(x, l);
+  A.equal(f([t('e', 50, '2026-12-01')]), null); A.equal(f([t('e', 50, '2026-12-03'), t('e', 90, '2026-12-02')]), '2026-12-03'); A.equal(f([t('e', 150, '2026-12-01'), t('t', 60, '2026-12-02', {w: 'b', to: 'a'}), t('x', 20, '2026-12-04', {o: -1})]), '2026-12-04'); A.equal(f([t('e', 150, '2026-12-01'), t('i', 60, '2026-12-01')]), null); A.equal(f([], {id: 'a', o: -5}), '');
+});

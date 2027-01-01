@@ -270,3 +270,4 @@ input::placeholder{color:var(--dim);opacity:.75}
 .jt{text-align:center;font-weight:600;padding-bottom:8px}.stack{display:grid;gap:10px}
 .row .ib{width:44px;height:44px;display:grid;place-items:center;color:var(--dim);flex:none}
 @media (max-width:360px){.jr{grid-template-columns:6px minmax(0,1fr) 4.2rem 32px;gap:6px}.jr .dot{width:6px}.jr .inp{padding-inline:9px}.jr .pc .inp{padding-right:1.4rem}.jr .pc i{right:.45rem}}
+.ck{width:1.6rem;height:1.6rem;border-radius:8px;border:2px solid var(--edge);display:grid;place-items:center;flex:none}.ck.on{background:var(--sel);border-color:var(--sel);color:var(--onsel)}.ck .ic{width:1rem;height:1rem}

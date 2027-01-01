@@ -30,6 +30,9 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.12
+Ví có thêm `ng` (được phép âm). Đổi ví cho nhiều khoản chỉ sửa `w` của các khoản được chọn. Bản cũ hơn bỏ qua `ng`.
+
 ## V2.11
 Không tạo ví loại `saving` nữa. Ví loại này trong sổ cũ được hiển thị như `bank`, dữ liệu gốc không tự đổi, kể cả `goal` và `due`. Hũ có thêm `g` (số tiền cần), `e` (ngày muốn đủ), `o` (có sẵn từ trước).
 
