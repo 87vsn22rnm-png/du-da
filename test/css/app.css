@@ -156,10 +156,9 @@ input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;he
 input::placeholder{color:var(--dim);opacity:.75}
 .inp::-webkit-date-and-time-value{text-align:left;margin:0}
 .dt{position:relative}.dt .inp{line-height:3rem}.dt .ic{position:absolute;right:14px;top:50%;margin-top:-.67em;pointer-events:none;color:var(--dim)}
-.mon{display:flex;align-items:center;gap:8px;padding-right:6px}
+.mon{display:flex;align-items:center;gap:8px;padding-right:14px}
 .mon input{flex:1;height:100%;border:0;background:none;outline:0;font-size:1.3rem;font-weight:700;padding:0}
 .mon span{color:var(--dim)}
-.mon button{height:2.45rem;padding:0 13px;border-radius:9px;background:var(--zone);font-weight:700}
 .hint{font-size:.9rem;color:var(--dim);margin-top:5px;min-height:1.3em}
 .sel{position:relative}.sel .ic{position:absolute;right:15px;top:50%;width:.85rem;height:.85rem;margin-top:-.42rem;pointer-events:none}.sel select{padding-right:38px;text-overflow:ellipsis}
 .tog{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:3.2rem;width:100%;font-weight:600}
