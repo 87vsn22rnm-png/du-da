@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.1.0 (bản TEST, chờ duyệt)
+## 2.1.0 (1/1/2027)
 **Mới**
 - Ghi nhanh: gõ "cà phê 35k hôm qua" ở ô ghi chú, app tự điền số tiền, danh mục, ngày. Ưu tiên danh mục người dùng từng chọn cho cùng ghi chú.
 - Khoản hay ghi được xếp theo giờ trong ngày.
