@@ -1,6 +1,17 @@
 # Báo cáo kiểm thử
 
+## 2.6.2
+30/30 test tính toán, 76/76 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Nút con mắt chỉ che tổng tài sản ròng | PASS |
+| Giả lập chiều cao báo đúng nhưng dàn trang thiếu 62 điểm | PASS |
+| iPhone thật | NOT TESTED |
+
 ## 2.6.1
+Trên iPhone thật: FAIL, khoảng trống vẫn còn.
+
 30/30 test tính toán, 75/75 test trên app.
 
 | Mục mới | Kết quả |
