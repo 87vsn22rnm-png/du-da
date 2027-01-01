@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.9.0 (bản TEST, chờ duyệt)
+## 2.9.0 (1/1/2027)
 - Chuyến đi: trong những ngày đi, khoản mới tự chọn sẵn ngoại tệ và nhãn. Có ngân sách, tổng chi theo từng loại tiền và danh mục.
 - Khoản ghi bù dùng tỷ giá Vietcombank của ngày đó, tính từ ngày app bắt đầu lưu tỷ giá theo ngày.
 - Gõ nhanh số ngoại tệ, ví dụ "cà phê 80". Khoản hay ghi cũng hiện khi đang chọn ngoại tệ.
