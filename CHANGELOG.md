@@ -1,5 +1,10 @@
 # Các phiên bản
 
+## 2.8.0 (bản TEST, chờ duyệt)
+- Ghi thu, chi, vay, cho vay bằng ngoại tệ. Quy ra đồng theo giá Vietcombank bán ra, sửa được tỷ giá hoặc số tiền Việt thực trả.
+- Nợ bằng ngoại tệ được theo dõi bằng chính loại tiền đó. Chênh lệch tỷ giá khi trả được ghi thành một khoản riêng.
+- Excel có thêm cột Tiền gốc và Tỷ giá khi sổ có ngoại tệ.
+
 ## 2.7.0 (1/1/2027)
 - Mua tài sản bằng tiền trong ví, mua mới hoặc mua thêm. Tiền trừ khỏi ví, không tính là khoản chi, giá vốn cộng dồn.
 - Biểu đồ tài sản ròng theo tháng, ở bảng Tài sản ròng và trang Báo cáo. Tính lại từ sổ, không lưu riêng số nào.

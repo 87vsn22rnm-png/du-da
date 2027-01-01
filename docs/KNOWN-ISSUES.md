@@ -34,3 +34,6 @@
 | 30 | Biểu đồ tài sản ròng dùng giá gần nhất cho tháng chưa có giá. Giá vàng, tỷ giá từng tháng chỉ có từ 1/2027. | Từ 1/2027 trở đi sẽ đúng dần |
 | 31 | Tài sản "Đã có từ trước" được tính từ lúc bắt đầu sổ, kể cả khi mua sau đó mà không trả từ ví. | Ghi lần mua trả từ ví |
 | 32 | Khoản mua tài sản đã ghi thành khoản chi ở bản trước không tự đổi. | Xóa khoản chi đó rồi ghi lại bằng Mua |
+| 33 | Khoản ngoại tệ ghi cho ngày cũ dùng tỷ giá mới nhất, không phải tỷ giá của ngày đó. | Bấm vào dòng tỷ giá để sửa |
+| 34 | Nợ ngoại tệ tính vào tài sản ròng theo tỷ giá lúc vay, chênh lệch chỉ ghi khi trả. | Trang khoản nợ có hiện số theo giá hôm nay |
+| 35 | Ví vẫn chỉ tính bằng đồng. Chuyển ví và khoản định kỳ chưa nhập được ngoại tệ. | Tiền mặt ngoại tệ ghi ở Tài sản khác |

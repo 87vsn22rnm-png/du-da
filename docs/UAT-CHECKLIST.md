@@ -20,6 +20,10 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.8**
+- [ ] Bấm Ghi, chọn USD ở góc trái, nhập 10: số quy ra đồng đúng theo giá Vietcombank.
+- [ ] Cho vay 100 USD rồi thu 50 USD: còn nợ 50 USD, số dư ví đúng.
+
 **Mới ở 2.7**
 - [ ] Thêm tài sản, chọn Trả từ ví: số dư ví giảm đúng, Chi tháng này không đổi. Xóa lần mua: mọi số về như cũ.
 - [ ] Mở Tài sản ròng: điểm cuối của biểu đồ bằng số tổng. Chạm vào tháng khác để xem.

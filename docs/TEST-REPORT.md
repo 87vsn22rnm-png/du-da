@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử
 
+## 2.8.0
+33/33 test tính toán, 82/82 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Chi bằng ngoại tệ, số lẻ, sửa tỷ giá, đổi lại VND, tách mục, Excel | PASS |
+| Cho vay, đi vay ngoại tệ; trả từng phần; chênh lệch tỷ giá; sửa, xóa, hoàn tác | PASS |
+| Chưa có mạng và chưa có tỷ giá thì nhập tay | PASS |
+| Mở sổ bằng bản 2.7.0, số dư ví vẫn đúng | PASS |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.7.0
 33/33 test tính toán, 79/79 test trên app.
 
