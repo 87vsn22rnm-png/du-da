@@ -209,5 +209,86 @@ function insights(c) {
   return out.sort((a, b) => b.p - a.p);
 }
 
-return {balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+/* ---------- quick entry: "cà phê 35k hôm qua" ---------- */
+/* One character in, one out, so a place found in the folded text is the same place in the original. */
+const fold = s => Array.from(s, c => { const p = plain(c); return p.length === c.length ? p : ' '.repeat(c.length); }).join('');
+/* Words that point to a built-in category. "!" = only with its accents, because the bare form means something else ("cho" is not "chợ"). */
+const WORDS = {
+  an: 'ăn sáng,ăn trưa,ăn tối,ăn vặt,ăn uống,ăn nhà hàng,cơm,phở,bún,bánh mì,mì quảng,hủ tiếu,xôi,pizza,trà chiều,!lẩu,!nhậu,đồ ăn,grabfood,shopeefood',
+  cho: '!chợ,đi chợ,siêu thị,rau củ,trái cây,thịt cá,!gạo,winmart,bách hóa xanh,co.opmart,lotte mart',
+  cf: 'cà phê,cafe,coffee,trà sữa,trà đá,nước mía,sinh tố,highlands,phúc long,starbucks',
+  xe: 'xăng,đổ xăng,grab,taxi,gửi xe,giữ xe,rửa xe,sửa xe,thay nhớt,vé xe,vé tàu,xe buýt,xe ôm,phí cầu đường',
+  nha: 'tiền nhà,thuê nhà,tiền phòng,tiền trọ,phí chung cư,phí quản lý,sửa nhà', dien: 'tiền điện,tiền nước,điện nước,hóa đơn điện,hóa đơn nước,bình gas,đổi gas', mang: 'internet,wifi,4g,5g,nạp thẻ,cước điện thoại,tiền mạng,icloud',
+  con: 'học phí,tiền học,!bỉm,!tã,sữa bột,đồ chơi,học thêm', khoe: 'thuốc,khám bệnh,đi khám,bệnh viện,nha khoa,xét nghiệm,nhà thuốc,vitamin,phòng gym,tiền gym', mua: 'quần áo,giày,dép,túi xách,mỹ phẩm,shopee,lazada,tiki,tiktok shop',
+  hh: 'đám cưới,mừng cưới,đám tang,phúng viếng,đám giỗ,thôi nôi,đầy tháng', gd: 'biếu bố mẹ,biếu mẹ,biếu bố,biếu ba,gửi bố mẹ,gửi mẹ,gửi bố', vui: 'xem phim,vé phim,netflix,spotify,du lịch,khách sạn,karaoke,!bia', gop: 'trả góp', bh: 'bảo hiểm', khac: 'thuốc lá,cắt tóc,!phạt',
+  luong: 'lương', thuong: '!thưởng,tiền thưởng', free: 'freelance,dịch thuật,tiền dịch', them: 'thu nhập phụ,làm thêm', lai: '!lãi,tiền lãi,lãi tiết kiệm', tang: 'được tặng,được cho,!lì xì', hoan: 'hoàn tiền,refund'};
+const nfc = s => String(s || '').normalize('NFC').toLowerCase(), esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const word = (text, w) => new RegExp(`(^|[^\\p{L}\\p{N}])${esc(w)}(?=$|[^\\p{L}\\p{N}])`, 'u').test(text);
+/* does text name w? Accents count as soon as the text has any */
+const names = (text, w) => { const only = w[0] === '!', x = nfc(only ? w.slice(1) : w), t = nfc(text), bare = plain(t) === t; return word(t, x) || (!only && bare && word(t, plain(x))); };
+/* Amounts are taken only when they cannot be a count, a year or a size: with a unit, with thousands dots, or five digits and more. */
+function readAmounts(text) {
+  const s = fold(text), out = [], add = (m, v) => { const i = m.index + m[1].length; v = Math.round(v); if (okAmount(v) && !out.some(o => i < o.j && i + m[0].length - m[1].length > o.i)) out.push({i, j: m.index + m[0].length, v}); };
+  const E = '(?:\\s*(?:dong|vnd|d))?(?![\\p{L}\\p{N}]|[.,]\\d)', S = '(^|[^\\p{L}\\p{N}.,])', dec = x => +x.replace(',', '.'), grouped = x => /^\d{1,3}([.,]\d{3})+$/.test(x), val = x => grouped(x) ? +x.replace(/[.,]/g, '') : dec(x);
+  const each = (re, f) => { for (const m of s.matchAll(new RegExp(S + re + E, 'gu'))) add(m, f(m)); };
+  each('(\\d{1,4})\\s?(?:tr|trieu|m)(\\d{1,3})', m => +m[2] * 1e6 + +m[3].padEnd(3, '0') * 1e3);
+  each('(\\d{1,3})\\s?(?:ty)(\\d{1,3})', m => +m[2] * 1e9 + +m[3].padEnd(3, '0') * 1e6);
+  each('(\\d+(?:[.,]\\d{1,2})?)\\s?(?:ty)(\\s+ruoi)?', m => dec(m[2]) * 1e9 + (m[3] ? 5e8 : 0));
+  each('(\\d+(?:[.,]\\d{1,2})?)\\s?(?:tr|trieu)(\\s+ruoi)?', m => dec(m[2]) * 1e6 + (m[3] ? 5e5 : 0));
+  each('(\\d+(?:[.,]\\d{1,3})*)\\s?(?:k|nghin|ngan)', m => val(m[2]) * 1e3);
+  if (!out.length) { each('(\\d{1,3}(?:\\.\\d{3})+|\\d{1,3}(?:,\\d{3})+)', m => val(m[2])); each('([1-9]\\d{4,10})', m => +m[2]); }
+  return out.sort((a, b) => a.i - b.i);
+}
+/* c: {cats, wallets, txs newest first, today, k: the kind chosen now}. Gives {a, many, k, c, w, d, n} with only what the text really says; n is the note without the amount and the day. */
+function readQuick(text, c) {
+  text = String(text || '').normalize('NFC'); const l = readAmounts(text), o = {many: l.length > 1}, cut = [];
+  if (l.length === 1) { o.a = l[0].v; cut.push(l[0]); }
+  const day = /(^|\s)(hom qua|hom kia|hom nay)(?=\s|$)/.exec(fold(text)); if (day) { o.d = addD(c.today, {'hom qua': -1, 'hom kia': -2, 'hom nay': 0}[day[2]]); cut.push({i: day.index + day[1].length, j: day.index + day[0].length}); }
+  o.n = cut.sort((a, b) => b.i - a.i).reduce((s, x) => s.slice(0, x.i) + s.slice(x.j), text).replace(/\s+/g, ' ').replace(/^[\s,;:-]+|[\s,;:-]+$/g, '');
+  if (!o.n) return o;
+  const by = new RegExp('(?:^|\\s)(?:bằng|từ|qua|bang|tu)\\s+(.+)$', 'u').exec(nfc(o.n)); if (by) { const m = c.wallets.filter(w => !w.x && w.t !== 'saving' && plain(by[1]).trim() === plain(w.n).trim()); if (m.length === 1) o.w = m[0].id; }
+  const open = c.cats.filter(x => !x.x), has = Object.fromEntries(open.map(x => [x.id, x]));
+  /* the person's own habit first: the same note, filed under the same category most often */
+  const key = nfc(o.n), past = {}; for (const t of c.txs) if (t.n && has[t.c] && t.k === has[t.c].k && nfc(t.n) === key) past[t.c] = (past[t.c] || 0) + (t.k === c.k ? 1.5 : 1);
+  let best = Object.entries(past).sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!best) { /* then the longest name or word that fits; the kind chosen now wins, and another kind only when nothing here fits */
+    const hit = k => { let b = null, n = 0; for (const x of open) if (x.k === k) for (const w of [x.n, ...x.n.split(','), ...(WORDS[x.id] || '').split(',')].map(s => s.trim()).filter(s => s.length > 1)) if (w.length > n && names(o.n, w)) { b = x.id; n = w.length; } return b; };
+    best = hit(c.k); if (!best && c.k === 'e' && !/(^| )(cho|tra|dong)( |$)/.test(plain(o.n))) best = hit('i');
+  }
+  if (best) { o.c = best; o.k = has[best].k; }
+  return o;
+}
+
+/* ---------- backup with a password: AES-256-GCM, key from PBKDF2-SHA256 ---------- */
+const ITER = 600000, to64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, of64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), utf = s => new TextEncoder().encode(s);
+const head = o => utf([o.app, o.enc, o.iter, o.salt, o.iv].join('|'));
+const keyOf = async (pass, salt, iter) => crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter}, await crypto.subtle.importKey('raw', utf(pass.normalize('NFC')), 'PBKDF2', false, ['deriveKey']), {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+async function sealBackup(text, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), o = {app: APP, name: 'Dư Dả', enc: 1, kdf: 'PBKDF2-SHA256', cipher: 'AES-256-GCM', iter: ITER, salt: to64(salt), iv: to64(iv)};
+  o.data = to64(new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv, additionalData: head(o)}, await keyOf(pass, salt, ITER), utf(text)))); return JSON.stringify(o);
+}
+/* the sealed file as an object, or null when the text is anything else */
+function sealed(text) { try { const o = JSON.parse(text); return isObj(o) && o.app === APP && o.enc ? o : null; } catch { return null; } }
+async function openBackup(o, pass) {
+  if (o.enc !== 1) throw new Error('File này từ phiên bản app mới hơn. Cập nhật app rồi thử lại');
+  if (!Number.isInteger(o.iter) || o.iter < 100000 || o.iter > 5000000 || ![o.salt, o.iv, o.data].every(x => typeof x === 'string')) throw new Error('File sao lưu bị hỏng');
+  let salt, iv, data; try { salt = of64(o.salt); iv = of64(o.iv); data = of64(o.data); } catch { throw new Error('File sao lưu bị hỏng'); }
+  const key = await keyOf(pass, salt, o.iter);
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv, additionalData: head(o)}, key, data)); } catch { throw new Error('Mật khẩu không đúng, hoặc file đã bị hỏng'); }
+}
+
+/* ---------- calendar file ---------- */
+/* l: {id, name, d first day, f 'm'|'w'|'y'|'' once, dd day of month, a amount or 0}; before: days ahead to remind; at 9:00 */
+function makeIcs(l, {before = 0, now = new Date()} = {}) {
+  const day = d => d.replace(/-/g, ''), txt = s => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'), size = s => utf(s).length;
+  const line = s => { let out = '', cur = ''; for (const c of s) { if (size(cur + c) > 73) { out += cur + '\r\n '; cur = c; } else cur += c; } return out + cur; };
+  /* the 31st means the last day in shorter months, as in the app */
+  const last = dd => dd > 28 ? `BYMONTHDAY=${Array.from({length: dd - 27}, (_, i) => 28 + i)};BYSETPOS=-1` : `BYMONTHDAY=${dd}`;
+  const rule = x => { const dd = x.dd || +x.d.slice(8); return {w: 'FREQ=WEEKLY', m: `FREQ=MONTHLY;${last(dd)}`, y: `FREQ=YEARLY;BYMONTH=${+x.d.slice(5, 7)};${+x.d.slice(5, 7) === 2 ? last(dd) : `BYMONTHDAY=${dd}`}`}[x.f]; };
+  const stamp = now.toISOString().replace(/[-:]|\.\d+/g, ''), seq = Math.max(0, Math.floor((now - Date.UTC(2026, 0, 1)) / 60000)), trig = before ? `-PT${before * 24 - 9}H` : 'PT9H';
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Du Da//VI', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Dư Dả',
+    ...l.flatMap(x => ['BEGIN:VEVENT', `UID:${x.id}@du-da`, `DTSTAMP:${stamp}`, `SEQUENCE:${seq}`, `DTSTART;VALUE=DATE:${day(x.d)}`, `DTEND;VALUE=DATE:${day(addD(x.d, 1))}`, ...(x.f ? [`RRULE:${rule(x)}`] : []), `SUMMARY:${txt(x.name)}${x.a ? txt(`: ${String(x.a).replace(/\B(?=(\d{3})+$)/g, '.')} đ`) : ''}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${txt(x.name)}`, `TRIGGER:${trig}`, 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR'].map(line).join('\r\n') + '\r\n';
+}
+
+return {readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
