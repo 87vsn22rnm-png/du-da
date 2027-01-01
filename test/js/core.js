@@ -124,6 +124,14 @@ function readGold(o, now = Date.now()) {
 }
 /* price of one unit for an asset x that follows the file, or null */
 const goldPrice = (x, g) => g && x.m && Object.hasOwn(g.buy, x.m) && Object.hasOwn(GUNIT, x.u || '') ? Math.round(g.buy[x.m] * GUNIT[x.u]) : null;
+/* Exchange rates from the file beside the app: dong for one unit, at the bank's selling rate. */
+const FX = {USD: 'Đô la Mỹ', EUR: 'Euro', JPY: 'Yên Nhật', GBP: 'Bảng Anh', AUD: 'Đô la Úc', CAD: 'Đô la Canada', SGD: 'Đô la Singapore', CHF: 'Franc Thụy Sĩ', CNY: 'Nhân dân tệ', HKD: 'Đô la Hồng Kông', KRW: 'Won Hàn Quốc', THB: 'Baht Thái', MYR: 'Ringgit Malaysia', INR: 'Rupee Ấn Độ', DKK: 'Krone Đan Mạch', NOK: 'Krone Na Uy', SEK: 'Krona Thụy Điển', RUB: 'Rúp Nga', SAR: 'Riyal Ả Rập Xê Út', KWD: 'Dinar Kuwait'};
+function readFx(o, now = Date.now()) {
+  const at = Date.parse(o?.at), sell = {}; if (!isObj(o) || o.v !== 1 || !isObj(o.sell) || isNaN(at) || at > now + 864e5) throw new Error('bad rate file');
+  for (const k in FX) if (Object.hasOwn(o.sell, k)) { const p = o.sell[k]; if (!(typeof p === 'number' && p > 0 && p < 2e5)) throw new Error('bad rate'); sell[k] = p; } if (!(sell.USD >= 1e4 && sell.USD <= 6e4)) throw new Error('no dollar rate');
+  return {at, sell};
+}
+const fxPrice = (x, r) => r && x.m === 'vcb' && Object.hasOwn(r.sell, x.u || '') ? r.sell[x.u] : null;
 /* "2,5" and "2.5" are two and a half, "1.000" is a thousand; null when unclear */
 const readQty = s => { s = String(s).replace(/\s/g, ''); if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,4})?$/.test(s)) s = s.replace(/\./g, ''); else if (!/^\d{1,9}([.,]\d{1,4})?$/.test(s)) return null; const n = +s.replace(',', '.'); return n > 0 && n < 1e9 ? n : null; };
 /* A bill split over categories is several entries with one h. Checks the parts taken out of total a; c is where the rest goes. */
@@ -425,5 +433,5 @@ function planBank(table, m, c) {
 /* a balance may be zero or below */
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
-return {GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
