@@ -236,7 +236,7 @@ test('DD-214-04 forecast: wallets in use only; a card purchase leaves on the sta
 });
 test('DD-214-01 a recurring item entered ahead is counted once', () => {
   const rec = [{id: 'r', k: 'i', a: 5e6, c: 'luong', w: 'tm', f: 'm', next: '2026-12-20', dd: 20, n: 'L'}], t = {k: 'i', a: 5e6, c: 'luong', w: 'tm', d: '2026-12-20'};
-  A.equal(FC({rec}).end, 15e6); A.equal(FC({rec, txs: [t]}).end, 15e6); A.equal(FC({rec, txs: [{...t, r: 'r:2026-12-20'}]}).end, 15e6); A.equal(FC({rec, txs: [{...t, a: 1e6}]}).end, 16e6); A.equal(FC({n: 60, rec, txs: [t]}).end, 20e6);
+  A.equal(FC({rec}).end, 15e6); /* typed by hand, no link: both count, and the person is asked (QA-01) */ A.equal(FC({rec, txs: [t]}).end, 20e6); A.equal(FC({rec, txs: [t]}).twins.length, 1); A.equal(FC({rec, txs: [{...t, r: 'r:2026-12-20'}]}).end, 15e6); A.equal(FC({rec, txs: [{...t, a: 1e6}]}).end, 16e6); A.equal(FC({n: 60, rec, txs: [{...t, r: 'r:2026-12-20'}]}).end, 20e6);
 });
 test('DD-214-06 card: an unpaid statement stays late with its own day through new periods', () => {
   const w = V[3], e = (a, d) => ({k: 'e', a, w: 'the', d}), p = (a, d, k = 't') => k === 't' ? {k, a, w: 'nh', to: 'the', d} : {k, a, w: 'the', d}, K = (l, d) => { const c = C.card(w, l, d); return [c.debt, c.bill, c.late, c.lateDue]; }, two = [e(3e6, '2026-11-05'), e(1e6, '2026-12-05')];
@@ -251,4 +251,73 @@ test('DD-214-06 card: an unpaid statement stays late with its own day through ne
 test('restore: a number too large to be one is refused', () => {
   for (const cfg of ['{"wallets":{"a":{"n":"A","t":"cash","o":1e999}}}', '{"rec":{"a":{"a":1e999,"next":"2026-12-01"}}}', '{"debts":{"a":{"dir":"lend","a":1e999}}}', '{"assets":{"a":{"p":1e999}}}']) A.throws(() => C.readBackup(`{"app":"so-thu-chi","schema":2,"docs":{"cfg":${cfg}}}`), /không hợp lệ/);
   A.equal(C.balances([{id: 'a', o: NaN}], []).a, 0);
+});
+
+/* ---------- V2.14.1: findings of the independent review ---------- */
+const Q1 = '2027-01-01', QW = [{id: 'tm', t: 'cash', o: 10e6}, {id: 'nh', t: 'bank', o: 0}, {id: 'an', t: 'bank', o: 5e6, x: true}, {id: 'the', t: 'credit', o: 0, lim: 50e6, st: 10, pd: 25}];
+const QF = (txs, o = {}) => C.forecast({today: Q1, n: 30, start: 10e6, wallets: QW, txs, rec: [], debts: [], cards: [{...QW[3], n: 'T', ...C.card(QW[3], txs.filter(t => t.d <= Q1), Q1)}], ...o}), qe = (a, d, w = 'tm', o) => ({id: `${w}${d}${a}`, k: 'e', a, c: 'nha', w, d, ...o}), qi = (a, d) => ({id: 'h' + d, k: 'i', a, c: 'khac', w: 'the', d}), qp = (a, d, w = 'tm') => ({id: 'p' + d, k: 't', a, w, to: 'the', d}), qx = (a, d, o = -1, more) => ({id: 'x' + d, k: 'x', o, b: 'd', a, w: 'tm', d, ...more});
+const evs = f => f.ev.map(x => [x.d, x.a]), slip = f => f.slips.map(x => [x.due, x.d, x.a]);
+test('QA-01 only a link makes an entry the recurring period; a likeness is asked about', () => {
+  const r = (w, o) => ({id: 'r', k: 'e', a: 5e5, c: 'nha', w, f: 'm', next: '2027-01-02', dd: 2, n: 'Nhà', ...o}), d = '2027-01-02', key = 'r:2027-01-02', T = (f, end, twins) => A.deepEqual([f.end, f.twins.length], [end, twins]);
+  T(QF([qe(5e5, d, 'an')], {rec: [r('tm')]}), 9.5e6, 0); T(QF([qe(5e5, d, 'tm', {n: 'Sửa xe'})], {rec: [r('tm')]}), 9e6, 1);
+  T(QF([qe(5e5, d, 'tm', {r: key})], {rec: [r('tm')]}), 9.5e6, 0); T(QF([qe(5e5, d, 'tm', {nr: key})], {rec: [r('tm')]}), 9e6, 0); T(QF([qe(5e5, d, 'an', {r: key})], {rec: [r('tm')]}), 10e6, 0);
+  T(QF([qe(5e5, d, 'nh')], {rec: [r('tm')]}), 9e6, 0); T(QF([qe(5e5, d)], {rec: [r('an')]}), 9.5e6, 0); T(QF([qe(5e5, d, 'the')], {rec: [r('tm')]}), 9e6, 0);
+  T(QF([qe(5e5, d, 'the')], {rec: [r('the')]}), 9e6, 1); T(QF([qe(5e5, d, 'the', {r: key})], {rec: [r('the')]}), 9.5e6, 0);
+  /* two recurring items alike and one entry: one question; the link of another period does not help */
+  T(QF([qe(5e5, d)], {rec: [r('tm'), r('tm', {id: 'r2'})]}), 8.5e6, 1); T(QF([qe(5e5, d, 'tm', {r: 'r:2026-12-02'})], {rec: [r('tm')]}), 9e6, 0);
+  /* typed in for a day already past that is still waiting */
+  T(QF([qe(5e5, '2026-12-30')], {rec: [r('tm', {next: '2026-12-30', dd: 30})]}), 9e6, 1);
+});
+test('QA-02 card: nothing after a due day undoes it', () => {
+  let f = QF([qe(2e6, '2026-12-05', 'the'), qi(2e6, '2027-01-29')]); A.deepEqual(evs(f), [[Q1, -2e6]]); A.ok(f.ev[0].late); A.equal(f.end, 8e6);
+  f = QF([qe(2e6, '2027-01-03', 'the'), qi(2e6, '2027-01-29')]); A.deepEqual(evs(f), [['2027-01-25', -2e6]]);
+  /* refund before the day, on it, and for a part */
+  A.equal(QF([qe(2e6, '2027-01-03', 'the'), qi(2e6, '2027-01-20')]).end, 10e6); A.equal(QF([qe(2e6, '2027-01-03', 'the'), qi(2e6, '2027-01-25')]).end, 10e6); A.equal(QF([qe(2e6, '2027-01-03', 'the'), qi(5e5, '2027-01-20')]).end, 8.5e6);
+  /* a payment entered for after the day: the same money once, said to be late */
+  f = QF([qe(2e6, '2027-01-03', 'the'), qp(2e6, '2027-01-29')]); A.deepEqual(evs(f), [['2027-01-25', -2e6]]); A.deepEqual(slip(f), [['2027-01-25', '2027-01-29', 2e6]]);
+  f = QF([qe(2e6, '2026-12-05', 'the'), qp(2e6, '2027-01-20')]); A.deepEqual(evs(f), [[Q1, -2e6]]); A.equal(f.slips.length, 1);
+  /* in part, and too much */
+  A.deepEqual(evs(QF([qe(2e6, '2027-01-03', 'the'), qp(5e5, '2027-01-20')])), [['2027-01-20', -5e5], ['2027-01-25', -15e5]]); A.deepEqual(evs(QF([qe(2e6, '2027-01-03', 'the'), qp(5e5, '2027-01-29')])), [['2027-01-25', -2e6]]); A.deepEqual(evs(QF([qe(2e6, '2027-01-03', 'the'), qp(3e6, '2027-01-29')])), [['2027-01-25', -2e6], ['2027-01-29', -1e6]]);
+  f = QF([qe(2e6, '2027-01-03', 'the'), qp(3e6, '2027-01-20'), qe(15e5, '2027-01-26', 'the')], {n: 60}); A.deepEqual(evs(f), [['2027-01-20', -3e6], ['2027-02-25', -5e5]]);
+  /* two statements: the later payment belongs to the first, and the second still falls */
+  f = QF([qe(2e6, '2027-01-03', 'the'), qe(1e6, '2027-01-15', 'the'), qp(2e6, '2027-02-05')], {n: 60}); A.deepEqual(evs(f), [['2027-01-25', -2e6], ['2027-02-25', -1e6]]);
+  /* refund after the day is money left over for the next statement */
+  f = QF([qe(2e6, '2027-01-03', 'the'), qi(2e6, '2027-01-29'), qe(25e5, '2027-02-02', 'the')], {n: 60}); A.deepEqual(evs(f), [['2027-01-25', -2e6], ['2027-02-25', -5e5]]);
+  /* from a hidden wallet before the day: no money in use leaves */
+  A.equal(QF([qe(2e6, '2027-01-03', 'the'), qp(2e6, '2027-01-20', 'an')]).end, 10e6);
+});
+test('QA-03 debts start from what is owed today; a planned repayment is not a payment made', () => {
+  const D = (o) => ({id: 'd', dir: 'borrow', who: 'H', a: 2e6, d: '2026-12-01', due: '2027-01-10', left: 0, ...o}), f = (tx, o = {}, n = 30) => QF(tx, {n, debts: [D(o)]});
+  A.deepEqual(evs(f([qx(2e6, '2027-03-01')])), [['2027-01-10', -2e6]]); A.deepEqual(evs(f([qx(2e6, '2027-03-01')], {}, 90)), [['2027-01-10', -2e6]]); A.deepEqual(slip(f([qx(2e6, '2027-03-01')], {}, 90)), [['2027-01-10', '2027-03-01', 2e6]]);
+  A.deepEqual(evs(f([qx(2e6, '2027-01-05')])), [['2027-01-05', -2e6]]); A.deepEqual(evs(f([qx(2e6, '2027-01-10')])), [['2027-01-10', -2e6]]); A.deepEqual(evs(f([qx(5e5, '2027-01-05')])), [['2027-01-05', -5e5], ['2027-01-10', -15e5]]); A.deepEqual(evs(f([qx(5e5, '2026-12-20')])), [['2027-01-10', -15e5]]);
+  A.deepEqual(evs(f([qx(2e6, '2027-01-20')], {due: '2026-12-25'})), [[Q1, -2e6]]); A.deepEqual(evs(f([qx(2e6, '2027-01-20')], {due: ''})), [['2027-01-20', -2e6]]);
+  /* borrowed later, paid back on its day */
+  A.deepEqual(evs(f([qx(2e6, '2027-01-05', 1)])), [['2027-01-05', 2e6], ['2027-01-10', -2e6]]);
+  /* paid late with a card: counted on the day, and not again on the card's statement */
+  A.deepEqual(evs(f([qx(2e6, '2027-01-12', -1, {w: 'the'})], {}, 90)), [['2027-01-10', -2e6]]); A.deepEqual(evs(f([qx(2e6, '2027-01-05', -1, {w: 'the'})], {}, 90)), [['2027-01-25', -2e6]]);
+  /* owed to me: money is not counted before the day it was entered for */
+  const L = {dir: 'lend'}; A.deepEqual(evs(f([], {...L, left: 2e6})), [['2027-01-10', 2e6]]); A.deepEqual(evs(f([qx(2e6, '2027-03-01', 1)], L)), []); A.deepEqual(evs(f([qx(2e6, '2027-03-01', 1)], L, 90)), [['2027-03-01', 2e6]]); A.deepEqual(evs(f([qx(5e5, '2027-01-20', 1)], L)), [['2027-01-10', 15e5], ['2027-01-20', 5e5]]);
+  /* foreign money: amounts in đồng at the rate of the loan */
+  A.deepEqual(evs(f([qx(1e6, '2027-03-01', -1, {cu: 'USD', ca: 40, cr: 26000})], {cu: 'USD', ca: 80}, 90)), [['2027-01-10', -2e6]]);
+});
+test('QA-02, QA-03 a longer forecast never changes the days of a shorter one, and agrees with a plain day-by-day count', () => {
+  let z = 11; const R = n => (z = z * 16807 % 2147483647) % n, pick = l => l[R(l.length)];
+  for (let n = 0; n < 600; n++) {
+    const txs = Array.from({length: R(12)}, (_, i) => { const d = C.addD(Q1, R(150) - 60), a = (1 + R(40)) * 1e5, k = R(4); return {...(k < 2 ? qe(a, d, 'the') : k === 2 ? qi(a, d) : qp(a, d, pick(['tm', 'nh', 'an']))), id: 't' + i}; });
+    const [a, b, c] = [30, 60, 90].map(n => QF(txs, {n})); A.deepEqual(b.line.slice(0, 31), a.line); A.deepEqual(c.line.slice(0, 61), b.line);
+    /* one list of what is owed by day; on a due day the cash goes */
+    const k = C.card(QW[3], txs.filter(t => t.d <= Q1), Q1), open = {}, due = d => C.forecast({today: d, n: 70, start: 0, wallets: QW, txs: [], rec: [], debts: [], cards: [{...QW[3], n: 'T', stmt: null, debt: 1, bill: 0, late: 0}]}).ev[0].d; let cash = 10e6, extra = k.extra, early = 0; const line = [];
+    if (k.late) open[k.lateDue] = k.late; if (k.bill > k.late) open[k.due] = (open[k.due] || 0) + k.bill - k.late; if (k.debt > k.bill) open[k.nextDue] = (open[k.nextDue] || 0) + k.debt - k.bill;
+    const pay = a => { for (const d of Object.keys(open).sort()) { const v = Math.min(a, open[d]); open[d] -= v; a -= v; } extra += a; };
+    for (let i = 0; i <= 90; i++) {
+      const d = C.addD(Q1, i), l = i ? txs.filter(t => t.d === d) : [];
+      for (const t of l.filter(t => t.k === 'e')) { const v = Math.min(extra, t.a), u = due(d); extra -= v; open[u] = (open[u] || 0) + t.a - v; }
+      for (const t of l.filter(t => t.k !== 'e')) if (t.k === 't' && t.w !== 'an') { const v = Math.min(early, t.a); early -= v; cash -= t.a - v; pay(t.a - v); } else pay(t.a);
+      for (const u in open) if (u <= d && open[u]) { cash -= open[u]; early += open[u]; open[u] = 0; } line.push(cash);
+    }
+    A.deepEqual(c.line, line);
+  }
+});
+test('QA-04 a ledger with no entry yet is still worth a copy', () => {
+  A.ok(C.hasData({cfg: {wallets: {a: {n: 'A', o: 5}}}})); A.ok(C.hasData({cfg: {assets: {a: {p: 1}}}})); A.ok(C.hasData({'t2026-12': {tx: {a: {a: 1}}}})); A.ok(!C.hasData({})); A.ok(!C.hasData({cfg: {}})); A.ok(!C.hasData(null));
 });

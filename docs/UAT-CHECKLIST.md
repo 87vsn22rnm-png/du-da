@@ -2,6 +2,13 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14.1** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.1.
+- [ ] Có khoản định kỳ 500.000, tự ghi thêm một khoản giống hệt cùng ngày, ví, danh mục. Dự báo trừ 1.000.000 và hỏi "Có thể trùng". Chọn "Là một": còn trừ 500.000. Hoàn tác được.
+- [ ] Mua bằng thẻ, ghi trước lần trả sau hạn. Tổng quan vẫn nhắc đến hạn, Dự báo báo trễ và chỉ trừ một lần.
+- [ ] Đi vay có ngày hẹn, ghi trước lần trả sau ngày đó. Trang Vay nợ ghi "Đã trả 0", Dự báo trừ vào ngày hẹn.
+- [ ] Cài đặt, Bản lưu tự động: có bản "Trước khi dùng phiên bản mới".
+
 **Riêng V2.14** (làm trước, khoảng 10 phút, số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.0. Mở bản chính: vẫn là sổ của anh, không có nhãn.
 - [ ] Ví Tiền mặt 10.000.000. Ghi thu 5.000.000 ngày mai. Tổng quan vẫn 10.000.000, mục "khoản ghi trước" báo 15.000.000.

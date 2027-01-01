@@ -47,3 +47,6 @@
 | 43 | Khi che số tiền, ô đang nhập và file xuất ra vẫn là số thật. Ghi chú do người dùng tự gõ có số tiền cũng không được che. | Đóng form khi có người nhìn |
 | 44 | TEST và bản chính tách sổ, cache và IndexedDB, nhưng cùng tên miền nên dùng chung dung lượng trình duyệt. | Tách hẳn cần tên miền khác |
 | 45 | Dự báo dùng mức chi hằng ngày trung bình, trừ dần mỗi ngày kể cả khi người dùng chi bằng thẻ. | Tắt "Tính chi hằng ngày" |
+| 46 | Dự báo coi nợ và thẻ được trả đúng ngày đến hạn, kể cả khi lần trả được ghi cho ngày sau đó. | Có cảnh báo trễ hạn. Sửa ngày trả nếu đã đổi kế hoạch |
+| 47 | Trả thẻ từ ví đang ẩn sau ngày đến hạn: dự báo vẫn trừ tiền khả dụng vào ngày đến hạn. | Ghi lần trả trước hạn, hoặc hiện lại ví |
+| 48 | Khi trình duyệt không cho giữ bản cũ, app báo nhưng vẫn cho ghi tiếp, vì bản này không đổi cấu trúc sổ. | Sao lưu ra file |

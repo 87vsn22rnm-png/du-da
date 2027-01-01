@@ -21,16 +21,20 @@ const open = () => opening ||= new Promise((ok, no) => {
   r.onerror = () => { clearTimeout(t); no(r.error); };
 }).catch(e => { opening = null; throw e; });
 /* resolves only when the browser says the write is complete */
-const tx = async (store, mode, f) => { const db = await open(), t = db.transaction(store, mode), done = new Promise((ok, no) => { t.oncomplete = ok; t.onabort = t.onerror = () => no(t.error || new Error('abort')); }); const v = await f(t.objectStore(store)); await done; return v; };
+const tx = async (store, mode, f) => { const db = await open(), t = db.transaction(store, mode), done = new Promise((ok, no) => { t.oncomplete = ok; t.onabort = t.onerror = () => no(t.error || new Error('abort')); }); done.catch(() => {}); /* when f fails first, its error is the one passed on */ const v = await f(t.objectStore(store)); await done; return v; };
 const KEEP = 12;
 const box = {
   copy: (who, docs) => tx('copy', 'readwrite', s => wait(s.put({at: Date.now(), docs}, who))),
   getCopy: who => tx('copy', 'readonly', s => wait(s.get(who))),
-  /* a safety copy; why: 'day' | 'restore' | 'import' | 'broken' */
-  async snap(who, docs, why, n) {
+  /* a safety copy; why: 'update' | 'day' | 'restore' | 'import' | 'broken' */
+  /* resolves with its time only after the copy has been read back and is the same; more: what else to keep beside the ledger */
+  async snap(who, docs, why, n, more = {}) {
     /* the time is the key: two copies made in one moment must not replace each other */
-    await tx('snap', 'readwrite', async s => { const used = new Set(await wait(s.getAllKeys())); let at = Date.now(); while (used.has(at)) at++; await wait(s.put({at, who, why, n, docs})); });
-    const l = await box.snaps(who); if (l.length > KEEP) await tx('snap', 'readwrite', s => Promise.all(l.slice(KEEP).map(x => wait(s.delete(x.at)))));
+    const at = await tx('snap', 'readwrite', async s => { const used = new Set(await wait(s.getAllKeys())); let at = Date.now(); while (used.has(at)) at++; await wait(s.put({...more, at, who, why, n, docs})); return at; });
+    const kept = await tx('snap', 'readonly', s => wait(s.get(at))); if (!kept || JSON.stringify(kept.docs) !== JSON.stringify(docs)) throw new Error('not kept');
+    /* the newest copy from before an update outlives the daily ones; failing to tidy up is no failure to keep */
+    try { const l = await box.snaps(who), up = l.find(x => x.why === 'update'), old = l.slice(KEEP).filter(x => x !== up); if (old.length) await tx('snap', 'readwrite', s => Promise.all(old.map(x => wait(s.delete(x.at))))); } catch {}
+    return at;
   },
   snaps: async who => (await tx('snap', 'readonly', s => wait(s.getAll()))).filter(x => x.who === who).sort((a, b) => b.at - a.at),
   async clear(who) { const l = await box.snaps(who); await tx('snap', 'readwrite', s => Promise.all(l.map(x => wait(s.delete(x.at))))); await tx('copy', 'readwrite', s => wait(s.delete(who))); },

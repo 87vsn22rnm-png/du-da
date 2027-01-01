@@ -116,7 +116,7 @@ main,.bd{scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
 
 /* controls */
 .btn{min-height:3.15rem;border-radius:14px;background:var(--go);color:#fff;font-weight:700;width:100%;padding:8px 16px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
-.btn.s{background:var(--zone);color:var(--ink);font-weight:600}.btn.s.cout{color:var(--out)}
+.btn.s{background:var(--zone);color:var(--ink);font-weight:600}.zone .ab{padding-top:12px}.zone .ab .btn.s{background:var(--bg);border:1px solid var(--edge)}.btn.s.cout{color:var(--out)}
 .btn.q{width:auto;min-height:44px;padding:4px 16px;border-radius:12px;flex:none;font-size:.95rem}
 .seg{display:flex;background:var(--zone);border-radius:13px;padding:3px}
 .seg button{flex:1;min-height:2.6rem;border-radius:10px;text-align:center;font-weight:600;font-size:min(.95rem,3.7vw);padding:0 4px;white-space:nowrap}

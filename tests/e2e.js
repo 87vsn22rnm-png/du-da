@@ -176,6 +176,7 @@ try { require('./e2e.v210')({T, A, fs, path, TMP, seed, save, cat, toast, add, b
 try { require('./e2e.v212')({T, A, fs, path, TMP, seed, save, cat, toast, add, bal, sums, undo, openRow, plan, settings, dl, bk, pad, docs, txs, NOW}); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 try { require('./e2e.v213')({T, A, fs, path, TMP, seed, save, cat, toast, add, bal, sums, undo, openRow, plan, settings, dl, bk, pad, docs, txs, NOW}); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 try { require('./e2e.v214')({T, A, fs, path, TMP, seed, save, cat, toast, add, bal, sums, undo, openRow, plan, settings, dl, bk, pad, docs, txs, NOW}); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+try { require('./e2e.v2141')({T, A, fs, path, TMP, seed, save, cat, toast, add, bal, sums, undo, openRow, plan, settings, dl, bk, pad, docs, txs, NOW}); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 
 /* a stand-in for the Claude database: same calls, kept in localStorage so that it survives a reload */
 const CLOUD = seed => { const s = window.srv = {docs: JSON.parse(localStorage.getItem('SRV') || 'null') || {'data/users/u1/cfg': seed.cfg}, l: []}; const fire = () => { localStorage.setItem('SRV', JSON.stringify(s.docs)); s.l.forEach(f => f()); }, gate = () => { if (s.down || localStorage.getItem('DOWN')) throw Object.assign(new Error('net'), {code: 'unavailable'}); if (s.deny) throw Object.assign(new Error('no'), {code: 'permission_denied'}); }, mg = (a, b) => { const o = {...a}; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && o[k] && typeof o[k] === 'object' ? mg(o[k], b[k]) : b[k]; return o; };
@@ -188,6 +189,7 @@ const CLOUD = seed => { const s = window.srv = {docs: JSON.parse(localStorage.ge
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_INTERNET|Failed to load/.test(m.text()) && errs.push(m.text()));
     let r = 'PASS', why = '';
     try { await p.clock.setFixedTime(NOW); await p.addInitScript(() => { Navigator.prototype.canShare = undefined; });
+      if (o.init) await p.addInitScript(o.init);
       if (o.cloud) await p.addInitScript(CLOUD, seed()); else if (o.docs !== null) await p.addInitScript(d => { if (!localStorage.getItem('made') && !/\/test\//.test(location.pathname)) { localStorage.setItem('made', 1); localStorage.setItem('sotc-may', JSON.stringify(d)); } }, (o.docs || seed)());
       await p.goto(url); await p.waitForSelector('.nb'); await f(p, c, url, s); A.deepEqual(errs, []); } catch (e) { r = 'FAIL'; why = String(e.message).split('\n').slice(0, 6).join(' | '); await p.screenshot({path: path.join(TMP, `fail-${id}.png`)}).catch(() => {}); }
     out[i] = {id, name, r, why}; console.log(r, id, name, why); await c.close(); if (o.own) s.stop(); };

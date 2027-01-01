@@ -1,5 +1,17 @@
 # Các phiên bản
 
+## 2.14.1 (bản TEST, chờ đánh giá lại và duyệt)
+**Dự báo**
+- Khoản tự ghi chỉ được coi là khoản định kỳ khi có liên kết với đúng kỳ đó. Khoản chỉ giống ngày, ví, danh mục và số tiền thì tính cả hai và hỏi: là một hay khác nhau.
+- Thẻ tín dụng tính theo đúng thứ tự ngày. Tiền hoàn hay lần trả sau ngày đến hạn không còn xóa khoản phải trả trước đó.
+- Nợ tính từ số còn nợ hôm nay. Lần trả ghi cho ngày tới không được coi là đã trả.
+- Lần trả ghi sau hạn được báo trễ mấy ngày, tiền chỉ trừ một lần.
+- "Sắp đến hạn" ở Tổng quan, trang Vay nợ và file lịch dùng cùng cách tính.
+
+**An toàn dữ liệu**
+- Bản giữ lại trước khi cập nhật có cả sổ chưa có giao dịch, kèm cách hiển thị. App đọc lại để kiểm tra rồi mới ghi nhận phiên bản mới.
+- Chưa giữ xong thì chưa ghi gì vào sổ. Không giữ được thì báo ở Tổng quan và lần sau thử lại.
+
 ## 2.14.0 (bản TEST, chờ duyệt)
 **Số liệu**
 - Khoản ghi trước cho ngày mai trở đi không còn tính vào số dư, tài sản ròng, báo cáo, hạn mức và hũ của hôm nay. Đến ngày thì tự tính. Tổng quan có mục "Ghi trước" cho biết tiền khả dụng dự kiến từng ngày.

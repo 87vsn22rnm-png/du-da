@@ -30,6 +30,11 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14.1
+Không có bước chuyển đổi. Giao dịch có thêm `nr` dạng `mã:ngày`: người dùng đã xác nhận khoản này không phải kỳ định kỳ đó. Chọn "Là một" thì ghi `r` như khi ghi từ khoản định kỳ. Bản cũ hơn bỏ qua `nr`.
+
+Bản giữ lại trong IndexedDB có thêm `pref` (che số, giao diện sáng tối). `sotc-ver` chỉ được ghi sau khi bản giữ lại đã đọc lại và khớp.
+
 ## V2.14
 **Không đổi cấu trúc sổ, không có bước chuyển đổi.** Mở app không ghi lại sổ. Các số khác đi so với 2.13 là do cách tính, không phải do dữ liệu bị sửa.
 
