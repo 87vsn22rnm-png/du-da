@@ -14,7 +14,7 @@ if git rev-parse -q --verify refs/heads/gh-pages >/dev/null; then git worktree a
 elif git rev-parse -q --verify refs/remotes/origin/gh-pages >/dev/null; then git worktree add -q -b gh-pages "$work" origin/gh-pages
 else git worktree add -q --orphan -b gh-pages "$work"; cp tools/soon.html "$work/index.html"; touch "$work/.nojekyll"; fi
 if [ "$mode" = test ]; then mkdir -p "$work/test/data"; (cd "$work/test" && rm -rf "${FILES[@]}"); touch "$work/test/data/.keep"; git archive "$ref" "${FILES[@]}" | tar x -C "$work/test"
-else (cd "$work" && rm -rf "${FILES[@]}"); git archive "$ref" "${FILES[@]}" | tar x -C "$work"; mkdir -p "$work/data"; touch "$work/data/.keep"; [ -f "$work/data/gold.json" ] || cp "$work/test/data/gold.json" "$work/data/" 2>/dev/null || true; fi
+else (cd "$work" && rm -rf "${FILES[@]}"); git archive "$ref" "${FILES[@]}" | tar x -C "$work"; mkdir -p "$work/data"; touch "$work/data/.keep"; for f in gold fx; do [ -f "$work/data/$f.json" ] || cp "$work/test/data/$f.json" "$work/data/" 2>/dev/null || true; done; fi
 git -C "$work" add -A
 git -C "$work" diff --cached --quiet && { echo "Nothing new"; exit 0; }
 git -C "$work" commit -qm "Publish $mode: $(git describe --tags --always "$ref")"

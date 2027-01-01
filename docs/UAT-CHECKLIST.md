@@ -20,6 +20,9 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.5**
+- [ ] Tài sản ròng, Thêm, Ngoại tệ: thêm USD, EUR. Tỷ giá khớp cột bán ra của Vietcombank.
+
 **Mới ở 2.4**
 - [ ] Tài sản ròng, Thêm, Vàng: chọn loại, nhập số lượng. Giá khớp bảng giá mua vào của PNJ.
 - [ ] Hôm sau mở lại: giờ kiểm tra giá mới hơn.

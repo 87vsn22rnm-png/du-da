@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef} = htmPreact;
-const VER = '2.4.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.5.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -208,14 +208,19 @@ const applySize = () => { document.documentElement.style.fontSize = [17, 19, 21]
 
 /* ---------- everything the screens need, worked out from the documents ---------- */
 const rows = m => Object.entries(m || {}).filter(([, v]) => v).map(([id, v]) => ({...v, id})).sort((a, b) => (a.s || 0) - (b.s || 0));
-/* Gold prices: a public file beside the app, rewritten through the day by a job on GitHub (tools/gold.mjs). Only the file is asked for; nothing about the ledger leaves the device.
-   The price is used for showing values and never written into the ledger by itself. The last good file is kept for offline use. */
-let G = null, gBusy = 0, gLast = 0; try { G = Core.readGold(ls.get('sotc-gv')); } catch {}
-async function getGold(force) {
-  if (gBusy || (!force && (Date.now() - gLast < 6e5 || !D.assets?.some(x => x.m)))) return G; gBusy = 1; let ok = false;
-  try { const r = await fetch('data/gold.json', {cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(15000)}); if (!r.ok) throw 0; const o = await r.json(), g = Core.readGold(o); if (!G || g.at >= G.at) { G = g; ls.set('sotc-gv', o); } gLast = Date.now(); ok = true; } catch {}
-  gBusy = 0; change(); return ok ? G : null;
+/* Gold prices and exchange rates: public files beside the app, rewritten through the day by a job on GitHub (tools/gold.mjs, tools/fx.mjs). Only the files are asked for; nothing about the ledger leaves the device.
+   They are used for showing values and never written into the ledger by themselves. The last good ones are kept for offline use. */
+const SRC = {gold: {file: 'data/gold.json', key: 'sotc-gv', read: Core.readGold, by: 'PNJ', say: 'PNJ mua vào'}, fx: {file: 'data/fx.json', key: 'sotc-tg', read: Core.readFx, by: 'VCB', say: 'Vietcombank bán ra'}};
+for (const s of Object.values(SRC)) { s.v = null; s.last = 0; try { s.v = s.read(ls.get(s.key)); } catch {} }
+const liveP = x => x.t === 'gold' ? Core.goldPrice(x, SRC.gold.v) : x.t === 'fx' ? Core.fxPrice(x, SRC.fx.v) : null, liveDay = k => [iso(new Date(SRC[k].v.at)), today()].sort()[0], follows = k => !!D.assets?.some(x => x.t === k && x.m);
+async function getPrice(k, force) {
+  const s = SRC[k]; if (!force && (Date.now() - s.last < 6e5 || !follows(k))) return true; if (s.busy) return s.busy;
+  return s.busy = (async () => {
+    let ok = false; try { const r = await fetch(s.file, {cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(15000)}); if (!r.ok) throw 0; const o = await r.json(), v = s.read(o); if (!s.v || v.at >= s.v.at) { s.v = v; ls.set(s.key, o); } s.last = Date.now(); ok = true; } catch {}
+    s.busy = null; change(); return ok;
+  })();
 }
+const getPrices = () => Object.keys(SRC).forEach(k => getPrice(k));
 function derive() {
   const src = S.demo || live(), c = src.cfg || {}, start = c.set?.start || 1;
   D = {start, cfg: c, started: !!c.started};
@@ -239,7 +244,7 @@ function derive() {
   D.bud = {all: c.bud?.all || 0, c: Object.fromEntries(Object.entries(c.bud?.c || {}).filter(([, v]) => v))};
   D.rec = rows(c.rec).sort((a, b) => a.next < b.next ? -1 : 1);
   D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); return {...d, pay, got, left: Math.max(0, d.a - got)}; });
-  D.assets = rows(c.assets).map(x => { const g = Core.goldPrice(x, G), day = g && iso(new Date(G.at)), y = g ? {...x, p0: x.p, d0: x.d, p: g, d: day > today() ? today() : day, live: 1} : x; return {...y, v: Core.assetValue(y)}; }); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
+  D.assets = rows(c.assets).map(x => { const g = liveP(x), y = g ? {...x, p0: x.p, d0: x.d, p: g, d: liveDay(x.t), live: 1} : x; return {...y, v: Core.assetValue(y)}; }); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
   D.lab = new Map(); for (const t of D.tx) if (t.l) { const o = D.lab.get(t.l) || D.lab.set(t.l, {n: t.l, l: []}).get(t.l); o.l.push(t); }
   D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => ({...w, ...Core.card(w, D.tx, today())}));
   applySize();
@@ -701,26 +706,28 @@ X.card = ({f}) => {
 X.worth = ({f}) => { const w = D.worth, a = owed('lend'), b = owed('borrow'); return html`<${Sheet} t="Tài sản ròng"><div class="zone"><span class="dim">Ước tính</span><${Fig} n=${w.net} /><span>Tổng số dư ví + phải thu − phải trả${w.other ? ' + tài sản khác' : ''}</span></div>
   <div><${Fact} t="Tiền khả dụng" v=${num(w.free)} /><${Fact} t="Tiền để dành" v=${num(w.saved)} /><${Fact} t="Dư nợ thẻ tín dụng" v=${num(-w.card)} c=${w.card ? 'cout' : ''} />${w.wallets !== w.free + w.saved - w.card && html`<${Fact} t="Tiền dư trong thẻ" v=${num(w.wallets - w.free - w.saved + w.card)} />`}<${Fact} t="Tổng số dư ví" v=${num(w.wallets)} /><${Fact} t="Phải thu" v=${num(a)} /><${Fact} t="Phải trả" v=${num(-b)} />${w.other > 0 && html`<${Fact} t="Tài sản khác" v=${num(w.other)} />`}</div>
   <${Hd} t="Tài sản khác" a="Thêm" on=${() => push('asset', {t: 'gold', m: 'nhan', n: '', q: '', u: AT.gold[2], p: 0, c: 0, d: today()})} />
-  ${D.assets.length ? html`<div>${D.assets.map(x => { const old = days(x.d, today()), far = x.live ? 3 : AT[x.t]?.[4] || 30, g = x.c ? x.v - x.c : 0; return html`<button type="button" class="row" onClick=${() => push('asset', {...x, q: x.q == null ? '' : qt(x.q), u: x.u || '', c: x.c || 0})}><${Tile} i=${(AT[x.t] || AT.other)[1]} c=${(AT[x.t] || AT.other)[3]} /><span class="tx"><b>${x.n}</b><span class=${old > far ? 'cwarn' : ''}>${x.q == null ? '' : `${hid(qt(x.q))} ${x.u || 'đơn vị'} · `}giá ${x.live ? 'PNJ ' : ''}ngày ${dm(x.d)}${old > far ? x.live ? ', đã cũ' : ', nên cập nhật' : x.m && !x.live ? ', chưa lấy được giá mới' : ''}</span>${x.c > 0 && html`<span>${g < 0 ? 'Tạm lỗ' : 'Tạm lãi'} ${vnd(Math.abs(g))}</span>`}</span><span class="am">${num(x.v)}</span></button>`; })}</div>` : html`<p class="dim">Vàng, chứng khoán, nhà, xe. Giá vàng lấy tự động từ bảng giá PNJ, loại khác tự nhập giá.</p>`}
-  ${D.assets.some(x => x.m) && html`<p class="dim" style="padding-top:12px;font-size:.92rem">${G ? `Giá PNJ mua vào, kiểm tra lúc ${when(G.at)}. Đây là giá tham khảo, tiệm khác có thể trả khác.` : 'Chưa lấy được giá vàng.'}</p><button type="button" class="lnk" disabled=${f.gb} onClick=${async () => { setF({gb: 1, gm: ''}); const g = await getGold(1); if (top()?.t === 'worth') setF({gb: 0, gm: g ? 'Đã lấy giá mới nhất' : 'Không lấy được giá. Kiểm tra mạng rồi thử lại'}); }}>${f.gb ? 'Đang lấy giá…' : 'Lấy lại giá vàng'}</button>${f.gm && html`<p class="dim" role="status" style="font-size:.92rem">${f.gm}</p>`}`}
+  ${D.assets.length ? html`<div>${D.assets.map(x => { const old = days(x.d, today()), far = x.live ? 3 : AT[x.t]?.[4] || 30, g = x.c ? x.v - x.c : 0; return html`<button type="button" class="row" onClick=${() => push('asset', {...x, q: x.q == null ? '' : qt(x.q), u: x.u || '', c: x.c || 0})}><${Tile} i=${(AT[x.t] || AT.other)[1]} c=${(AT[x.t] || AT.other)[3]} /><span class="tx"><b>${x.n}</b><span class=${old > far ? 'cwarn' : ''}>${x.q == null ? '' : `${hid(qt(x.q))} ${x.u || 'đơn vị'} · `}giá ${x.live ? SRC[x.t].by + ' ' : ''}ngày ${dm(x.d)}${old > far ? x.live ? ', đã cũ' : ', nên cập nhật' : x.m && !x.live ? ', chưa lấy được giá mới' : ''}</span>${x.c > 0 && html`<span>${g < 0 ? 'Tạm lỗ' : 'Tạm lãi'} ${vnd(Math.abs(g))}</span>`}</span><span class="am">${num(x.v)}</span></button>`; })}</div>` : html`<p class="dim">Vàng, ngoại tệ, chứng khoán, nhà, xe. Giá vàng lấy tự động từ PNJ, ngoại tệ từ Vietcombank, loại khác tự nhập giá.</p>`}
+  ${(follows('gold') || follows('fx')) && html`<div style="padding-top:12px">${Object.keys(SRC).filter(follows).map(k => html`<p class="dim" style="font-size:.92rem">${SRC[k].v ? `Giá ${SRC[k].say}, kiểm tra lúc ${when(SRC[k].v.at)}.` : `Chưa lấy được giá ${SRC[k].say}.`}</p>`)}<p class="dim" style="font-size:.92rem">Đây là giá tham khảo${follows('gold') ? ', tiệm khác có thể trả khác' : ''}.${follows('fx') ? ' Đổi ngoại tệ ra tiền Việt thường được ít hơn, vì ngân hàng trả theo giá mua vào.' : ''}</p></div><button type="button" class="lnk" disabled=${f.gb} onClick=${async () => { setF({gb: 1, gm: ''}); const g = await Promise.all(Object.keys(SRC).filter(follows).map(k => getPrice(k, 1))); if (top()?.t === 'worth') setF({gb: 0, gm: g.every(Boolean) ? 'Đã lấy giá mới nhất' : 'Không lấy được giá. Kiểm tra mạng rồi thử lại'}); }}>${f.gb ? 'Đang lấy giá…' : 'Lấy lại giá'}</button>${f.gm && html`<p class="dim" role="status" style="font-size:.92rem">${f.gm}</p>`}`}
   <p class="dim" style="padding-top:14px;font-size:.92rem">Tiền khả dụng là tiền mặt, ngân hàng và ví điện tử, chưa gồm tiền để dành. Ví đang ẩn không được tính. Tài sản khác chỉ cộng vào tài sản ròng, không tính vào tiền khả dụng hay dự báo.</p><//>`; };
 /* tài sản khác: tên loại, hình, đơn vị, màu, số ngày thì giá coi là cũ */
-const AT = {gold: ['Vàng', 'money-wavy', 'chỉ', 5, 30], stock: ['Cổ phiếu', 'chart-line-up', 'cổ phiếu', 0, 30], fund: ['Chứng chỉ quỹ', 'chart-bar', 'ccq', 4, 30], house: ['Nhà, đất', 'house', '', 2, 365], car: ['Xe', 'car', '', 1, 365], other: ['Khác', 'dots-three-outline', '', 3, 90]};
+const AT = {gold: ['Vàng', 'money-wavy', 'chỉ', 5, 30], fx: ['Ngoại tệ', 'bank', 'USD', 4, 30], stock: ['Cổ phiếu', 'chart-line-up', 'cổ phiếu', 0, 30], fund: ['Chứng chỉ quỹ', 'chart-bar', 'ccq', 4, 30], house: ['Nhà, đất', 'house', '', 2, 365], car: ['Xe', 'car', '', 1, 365], other: ['Khác', 'dots-three-outline', '', 3, 90]};
+const rate = p => p.toLocaleString('vi-VN', {maximumFractionDigits: 2});
 const qt = q => q.toLocaleString('vi-VN', {maximumFractionDigits: 4});
 X.asset = ({f}) => {
-  const auto = f.t === 'gold' && !!f.m, gp = auto ? Core.goldPrice({m: f.m, u: f.u}, G) : null; if (gp) f = {...f, p: gp, d: [iso(new Date(G.at)), today()].sort()[0]};
-  useEffect(() => { if (auto && !gp) getGold(1); }, [auto]);
-  const old = f.id && D.assets.find(x => x.id === f.id), part = ['gold', 'stock', 'fund', 'other'].includes(f.t), q = part && f.q.trim() ? Core.readQty(f.q) : null, v = Core.assetValue({q, p: f.p}), bad = part && f.q.trim() && q == null, one = f.u.trim() || 'đơn vị', raw = x => ({n: x.n, t: x.t, q: x.q ?? null, u: x.u || null, p: x.p0 ?? x.p, c: x.c || null, d: x.d0 ?? x.d, s: x.s || 0, m: x.m || null});
+  const auto = !!SRC[f.t] && !!f.m, gp = auto ? liveP(f) : null, fx = f.t === 'fx', dn = fx ? Core.FX[f.u] : auto ? Core.GOLD[f.m] : AT[f.t]?.[0], own = f.n.trim() === dn ? '' : f.n; if (gp) f = {...f, p: gp, d: liveDay(f.t)};
+  useEffect(() => { if (auto && !gp) getPrice(f.t, 1); }, [auto, f.t]);
+  const old = f.id && D.assets.find(x => x.id === f.id), part = ['gold', 'fx', 'stock', 'fund', 'other'].includes(f.t), q = part && f.q.trim() ? Core.readQty(f.q) : null, v = Core.assetValue({q, p: f.p}), bad = part && f.q.trim() && q == null, one = f.u.trim() || 'đơn vị', raw = x => ({n: x.n, t: x.t, q: x.q ?? null, u: x.u || null, p: x.p0 ?? x.p, c: x.c || null, d: x.d0 ?? x.d, s: x.s || 0, m: x.m || null});
   const save = () => {
-    if (bad || (auto && q == null)) return setF({err: 'Nhập số lượng, ví dụ 2,5'}); if (!f.p) return setF({err: q == null ? 'Nhập giá trị hiện tại' : 'Nhập giá hiện tại'}); if (v > 1e15) return setF({err: 'Giá trị quá lớn, xem lại số lượng và giá'}); if (!f.d || f.d > today()) return setF({err: 'Ngày của giá không được ở tương lai'});
-    const id = f.id || uid(), n = f.n.trim() || (auto ? Core.GOLD[f.m] : AT[f.t][0]); done([cfgOp({assets: {[id]: raw({...f, p0: null, d0: null, m: auto ? f.m : null, n, q, u: q == null ? '' : f.u.trim(), s: old ? old.s : Date.now()})}})], old ? `Đã cập nhật ${n}.` : `Đã thêm ${n}.`, [['cfg', {assets: {[id]: old ? raw(old) : null}}]]);
+    if (bad || ((auto || fx) && q == null)) return setF({err: fx ? 'Nhập số tiền ngoại tệ, ví dụ 1.000' : 'Nhập số lượng, ví dụ 2,5'}); if (!f.p) return setF({err: q == null ? 'Nhập giá trị hiện tại' : 'Nhập giá hiện tại'}); if (v > 1e15) return setF({err: 'Giá trị quá lớn, xem lại số lượng và giá'}); if (!f.d || f.d > today()) return setF({err: 'Ngày của giá không được ở tương lai'});
+    const id = f.id || uid(), n = f.n.trim() || dn; done([cfgOp({assets: {[id]: raw({...f, p0: null, d0: null, m: auto ? f.m : null, n, q, u: q == null ? '' : f.u.trim(), s: old ? old.s : Date.now()})}})], old ? `Đã cập nhật ${n}.` : `Đã thêm ${n}.`, [['cfg', {assets: {[id]: old ? raw(old) : null}}]]);
   };
   return html`<${Sheet} t=${old ? 'Sửa tài sản' : 'Thêm tài sản'} left="Hủy" foot=${html`<${Save} on=${save} />`}>
-    <${Pick} id="a-t" label="Loại" v=${f.t} on=${t => setF({t, u: AT[t]?.[2] || '', m: t === 'gold' ? 'nhan' : ''})} opts=${Object.entries(AT).map(([k, x]) => [k, x[0]])} />
-    ${f.t === 'gold' && html`<${Pick} id="a-m" label="Giá theo" v=${f.m || ''} on=${m => setF({m, u: m && !Core.GUNIT[f.u] ? 'chỉ' : f.u, p: f.p, d: f.d})} opts=${[...Object.entries(Core.GOLD).map(([k, n]) => [k, `PNJ: ${n}`]), ['', 'Tự nhập giá']]} />`}
-    <${Text} id="a-n" label="Tên" v=${f.n} on=${n => setF({n})} ph=${auto ? Core.GOLD[f.m] : AT[f.t]?.[0]} max=${30} />
-    ${part && html`<div class="two"><${Text} id="a-q" label="Số lượng" v=${f.q} on=${q => setF({q})} ph="2,5" max=${16} />${auto ? html`<${Pick} id="a-u" label="Đơn vị" v=${f.u} on=${u => setF({u})} opts=${Object.keys(Core.GUNIT).map(u => [u, u])} />` : html`<${Text} id="a-u" label="Đơn vị" v=${f.u} on=${u => setF({u})} ph="chỉ" max=${12} />`}</div>`}
-    ${gp ? html`<${Fact} t=${`PNJ mua vào, 1 ${f.u}`} v=${num(gp)} /><p class="dim" style="font-size:.92rem;padding:8px 0 14px">Kiểm tra lúc ${when(G.at)}. Giá tự cập nhật khi mở app có mạng. Chưa gồm chênh lệch của từng tiệm${f.m[0] === 'n' && f.m !== 'nhan' ? ', tiền công và đá không được tính' : ''}.</p>` : html`${auto && html`<p class="cwarn" style="padding-bottom:12px">Chưa lấy được giá PNJ. Nhập tạm giá ở đây, có mạng app sẽ tự cập nhật.</p>`}<${Money} id="a-p" label=${q == null ? 'Giá trị hiện tại' : `Giá hiện tại của 1 ${one}`} v=${f.p} on=${p => setF({p, d: today()})} /><${DateF} id="a-d" label="Giá của ngày" v=${f.d} on=${d => setF({d})} />`}
+    <${Pick} id="a-t" label="Loại" v=${f.t} on=${t => setF({t, u: AT[t]?.[2] || '', m: {gold: 'nhan', fx: 'vcb'}[t] || '', p: SRC[t] || SRC[f.t] ? 0 : f.p, d: f.d, n: own})} opts=${Object.entries(AT).map(([k, x]) => [k, x[0]])} />
+    ${f.t === 'gold' && html`<${Pick} id="a-m" label="Giá theo" v=${f.m || ''} on=${m => setF({m, n: own, u: m && !Core.GUNIT[f.u] ? 'chỉ' : f.u, p: f.p, d: f.d})} opts=${[...Object.entries(Core.GOLD).map(([k, n]) => [k, `PNJ: ${n}`]), ['', 'Tự nhập giá']]} />`}
+    ${fx && html`<${Pick} id="a-k" label="Loại tiền" v=${f.u} on=${u => setF({u, p: 0, n: own})} opts=${Object.entries(Core.FX).map(([k, n]) => [k, `${k}, ${n}`])} /><${Pick} id="a-m" label="Tỷ giá" v=${f.m || ''} on=${m => setF({m, p: Math.round(f.p), d: f.d})} opts=${[['vcb', 'Vietcombank bán ra'], ['', 'Tự nhập giá']]} />`}
+    <${Text} id="a-n" label="Tên" v=${f.n} on=${n => setF({n})} ph=${dn} max=${30} />
+    ${fx ? html`<${Text} id="a-q" label=${`Số tiền ${f.u}`} v=${f.q} on=${q => setF({q})} ph="1.000" max=${16} />` : part && html`<div class="two"><${Text} id="a-q" label="Số lượng" v=${f.q} on=${q => setF({q})} ph="2,5" max=${16} />${auto ? html`<${Pick} id="a-u" label="Đơn vị" v=${f.u} on=${u => setF({u})} opts=${Object.keys(Core.GUNIT).map(u => [u, u])} />` : html`<${Text} id="a-u" label="Đơn vị" v=${f.u} on=${u => setF({u})} ph="chỉ" max=${12} />`}</div>`}
+    ${gp ? html`<${Fact} t=${`${fx ? 'VCB bán ra' : 'PNJ mua vào'}, 1 ${f.u}`} v=${rate(gp)} /><p class="dim" style="font-size:.92rem;padding:8px 0 14px">Kiểm tra lúc ${when(SRC[f.t].v.at)}. Giá tự cập nhật khi mở app có mạng. ${fx ? 'Khi đổi ra tiền Việt, ngân hàng trả theo giá mua vào, thường thấp hơn.' : `Chưa gồm chênh lệch của từng tiệm${f.m[0] === 'n' && f.m !== 'nhan' ? ', tiền công và đá không được tính' : ''}.`}</p>` : html`${auto && html`<p class="cwarn" style="padding-bottom:12px">Chưa lấy được giá ${fx ? 'Vietcombank' : 'PNJ'}${fx && SRC.fx.v ? ` cho ${f.u}` : ''}. Nhập tạm giá ở đây, có mạng app sẽ tự cập nhật.</p>`}<${Money} id="a-p" label=${q == null ? 'Giá trị hiện tại' : `Giá hiện tại của 1 ${one}`} v=${Math.round(f.p)} on=${p => setF({p, d: today()})} /><${DateF} id="a-d" label="Giá của ngày" v=${f.d} on=${d => setF({d})} />`}
     ${bad ? html`<p class="cout" style="padding-bottom:12px">Số lượng chưa đúng, ví dụ 2,5</p>` : q != null && f.p > 0 && html`<p style="font-weight:600;padding-bottom:12px">${qt(q)} ${one} bằng ${vnd(v)}</p>`}
     <${Money} id="a-c" label="Tổng tiền đã mua" v=${f.c} on=${c => setF({c})} hint="Không bắt buộc. Có số này thì app tính được tạm lãi, lỗ." />
     <p class="dim" style="font-size:.92rem;padding-bottom:12px">Thêm ở đây không trừ tiền trong ví. Nếu vừa mua bằng tiền trong ví, ghi thêm một khoản chi để số dư ví đúng.</p>
@@ -1138,7 +1145,7 @@ async function wipeAll() {
   try {
     if (L.mode === 'cloud') { for (const id of Object.keys(live())) await L.db.doc(`${L.base}/${id}`).delete(); }
     const me = who(); clearTimeout(mT); await box.clear(me).catch(() => {});
-    L.docs = {}; L.pend = {}; L.orig = {}; L.conf = []; L.raw = null; L.copied = 0; ls.set('sotc-may', null); ls.set('sotc-mk', null); ls.set('sotc-sk', null); ls.set('sotc-gv', null); G = null; ls.set('sotc-luu', null); ls.set('sotc-dau', Date.now());
+    L.docs = {}; L.pend = {}; L.orig = {}; L.conf = []; L.raw = null; L.copied = 0; ls.set('sotc-may', null); ls.set('sotc-mk', null); ls.set('sotc-sk', null); for (const s of Object.values(SRC)) { ls.set(s.key, null); s.v = null; } ls.set('sotc-luu', null); ls.set('sotc-dau', Date.now());
     if (L.mode === 'cloud') { saveQueue({}, {}); ls.set('sotc-xd-' + L.base, null); }
     if (L.mode === 'broken') L.mode = 'local';
     S.demo = null; S.sheets = []; go('home'); change(); return true;
@@ -1258,7 +1265,7 @@ function start(d) {
   if (PIN.get()) S.lock = {v: ''};
   if (d && d.S) { Object.assign(S, d.S); S.sheets = S.sheets.map(s => ({...s, f: {...s.f, kb: 0, busy: 0}})); if (S.fk === 'o') S.fk = ''; if (d.demo) S.demo = sample(); }
   if (TEST) document.title = 'TEST ' + document.title;
-  change(); boot(); setTimeout(getGold, 1500); setInterval(() => document.hidden || getGold(), 9e5);
+  change(); boot(); setTimeout(getPrices, 1500); setInterval(() => document.hidden || getPrices(), 9e5);
   if (!ls.get('sotc-dau')) ls.set('sotc-dau', Date.now());
   navigator.storage?.persist?.().catch(() => {});
   const k = new URLSearchParams(location.search).get('ghi');
@@ -1279,7 +1286,7 @@ addEventListener('visibilitychange', () => {
   const p = PIN.get();
   if (document.hidden) { gone = Date.now(); if (p) p.after ? root.classList.add('cover') : lock(); return; }
   if (p && gone && Date.now() - gone >= p.after * 1000) lock();
-  root.classList.remove('cover'); paint(); flushAll(); getGold();
+  root.classList.remove('cover'); paint(); flushAll(); getPrices();
 });
 document.addEventListener('touchstart', () => {}, {passive: true});
 const hot = window.claude?.hot;

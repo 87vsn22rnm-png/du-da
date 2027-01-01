@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## 2.5.0
+28/28 test tính toán, 71/71 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| GitHub lấy tỷ giá thật từ Vietcombank và ghi file | PASS |
+| USD, EUR, JPY có số lẻ; tỷ giá mới, sổ không đổi; mất mạng | PASS |
+| Tỷ giá vô lý, file lỗi, loại tiền không có giá | PASS |
+| Lịch chạy tự động trong nhiều ngày | NOT TESTED |
+
 ## 2.4.0
 27/27 test tính toán, 70/70 test trên app.
 

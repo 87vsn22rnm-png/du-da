@@ -1,4 +1,4 @@
-# Copies PNJ's public gold prices into the site, next to the app. No user data is involved.
+# Copies PNJ's public gold prices and Vietcombank's public exchange rates into the site, next to the app. No user data is involved.
 name: Gold price
 on:
   schedule:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [tools/gold.mjs, .github/workflows/gold.yml]
+    paths: [tools/gold.mjs, tools/fx.mjs, .github/workflows/gold.yml]
 permissions:
   contents: write
 concurrency:
@@ -26,9 +26,14 @@ jobs:
           # a copy of the app gets prices only if it has a data folder: see tools/publish.sh
           dirs=(); for d in data test/data; do [ -d "$d" ] && dirs+=("$d"); done
           [ ${#dirs[@]} -gt 0 ] || { echo "No data folder"; exit 0; }
-          node ../src/tools/gold.mjs "${dirs[@]}"
+          # the two sources fail apart: one that is down does not hold the other back
+          bad=0; node ../src/tools/gold.mjs "${dirs[@]}" || bad=1
+          # a released copy gets exchange rates once tools/publish.sh has put the file there
+          fx=(); for d in "${dirs[@]}"; do { [ "$d" = test/data ] || [ -f "$d/fx.json" ]; } && fx+=("$d"); done
+          [ ${#fx[@]} -eq 0 ] || node ../src/tools/fx.mjs "${fx[@]}" || bad=1
           git add -A -- "${dirs[@]}"
-          git diff --cached --quiet && { echo "No change"; exit 0; }
+          git diff --cached --quiet && { echo "No change"; exit $bad; }
           git config user.name "gold-price"; git config user.email "gold-price@users.noreply.github.com"
-          git commit -qm "Gold price"
+          git commit -qm "Prices"
           for i in 1 2 3; do git push && break; [ $i = 3 ] && exit 1; git pull --rebase; done
+          exit $bad

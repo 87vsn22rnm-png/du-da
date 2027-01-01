@@ -1,5 +1,9 @@
 # Các phiên bản
 
+## 2.5.0 (bản TEST, chờ duyệt)
+- Tài sản khác có thêm Ngoại tệ: USD, EUR, JPY và 17 loại khác, tự cập nhật theo giá bán ra của Vietcombank.
+- Tỷ giá lấy như giá vàng: một file công khai cạnh app, app không gửi số tiền đang có, không tự ghi vào sổ.
+
 ## 2.4.0 (1/1/2027)
 - Giá vàng tự cập nhật theo bảng giá mua vào của PNJ: nhẫn trơn 9999, miếng SJC, nữ trang 24K, 22K, 18K, 14K; đơn vị chỉ, lượng, phân, gram.
 - Giá nằm trong một file công khai cạnh app, do GitHub Actions lấy trong ngày. App không gửi số vàng hay thông tin nào trong sổ. Giá không tự ghi vào sổ.
