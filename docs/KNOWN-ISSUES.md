@@ -30,3 +30,4 @@
 | 26 | Nguồn giá PNJ không phải API có cam kết, có thể đổi hoặc ngừng. GitHub cũng tắt lịch chạy nếu kho mã không có hoạt động 60 ngày. | App giữ giá gần nhất, báo "đã cũ" sau 3 ngày. Bật lại ở trang Actions, hoặc chọn "Tự nhập giá" |
 | 27 | Ngoại tệ tính theo giá bán ra của Vietcombank. Số tiền Việt nhận được khi đổi cho ngân hàng thường ít hơn, vì ngân hàng trả theo giá mua vào. | Có ghi chú trong app; muốn giá khác thì chọn "Tự nhập giá" |
 | 28 | Tự nhập tỷ giá chỉ nhận số nguyên, nên kém chính xác với tiền có giá nhỏ như KRW. | Dùng tỷ giá Vietcombank |
+| 29 | Bán một phần thì tiền đã mua được chia theo tỷ lệ số lượng, không theo từng lần mua. | Muốn tách riêng thì nhập mỗi lần mua thành một tài sản |

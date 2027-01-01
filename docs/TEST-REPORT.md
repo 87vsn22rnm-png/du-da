@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## 2.6.0
+30/30 test tính toán, 74/74 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Bán một phần, bán hết, giá khác giá web, tiền thực nhận khác giá nhân số lượng | PASS |
+| Sửa, xóa, hoàn tác lần bán; sửa tài sản đã bán một phần | PASS |
+| Không vào khoản thu; báo cáo, bộ lọc, Excel, sao lưu và khôi phục | PASS |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.5.0
 28/28 test tính toán, 71/71 test trên app.
 

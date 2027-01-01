@@ -146,3 +146,12 @@ test('exchange rates: source XML, selling rate, odd values refused', async () =>
   const r = C.readFx(o, +now); A.equal(C.fxPrice({m: 'vcb', u: 'EUR'}, r), 28217.5); for (const x of [{m: '', u: 'EUR'}, {m: 'vcb', u: 'JPY'}, {m: 'vcb', u: 'toString'}]) A.equal(C.fxPrice(x, r), null); A.equal(C.assetValue({q: 10.5, p: 28217.5}), 296284);
   A.throws(() => m.parse('<html>', now)); A.throws(() => m.parse(xml(usd), now)); A.throws(() => m.parse(xml(usd, eur), now, {sell: {USD: 2620}})); A.throws(() => m.parse(xml(row('USD', '26,300', '-', '26,200'), eur), now)); for (const x of [{}, {...o, v: 2}, {...o, sell: {USD: 5}}, {...o, sell: {...o.sell, EUR: '1'}}]) A.throws(() => C.readFx(x, +now));
 });
+test('selling an asset: what is left, its cost, rounding', () => {
+  const x = {q: 2.5, c: 30000000, p: 1}; A.deepEqual(C.unsold(x, []), {...x, sq: 0, sc: 0, gone: false}); const y = C.unsold(x, [{q: 1, e: 12000000}]); A.deepEqual([y.q, y.c, y.gone], [1.5, 18000000, false]);
+  const z = C.unsold({q: .3, c: null}, [{q: .1}, {q: .2}]); A.deepEqual([z.q, z.c, z.gone], [0, null, true]); A.equal(C.unsold({q: 1}, [{q: 5}]).q, 0); A.equal(C.unsold({q: null, c: 9}, [{e: 9}]).gone, true); A.equal(C.unsold({q: 2}, [{q: 'x', e: null}]).q, 2);
+  A.equal(C.costOf(30000000, 1, 2.5), 12000000); A.equal(C.costOf(100, 3, 3), 100); A.equal(C.costOf(100, null, 0), 100); A.equal(C.costOf(0, 1, 2), null); let c = 100, h = 3, s = 0; while (h) { const e = C.costOf(c, 1, h); s += e; c -= e; h--; } A.equal(s, 100);
+});
+test('selling an asset: counts in balances, not as income, not as a broken debt', () => {
+  const w = [{id: 'tm', o: 0}], t = {id: 'a', k: 'x', o: 1, v: 'g', a: 500, d: '2026-12-01', w: 'tm', q: 1}; A.equal(C.balances(w, [t]).tm, 500); const c = C.closing(w, [t], '2026-12-01', '2026-12-31'); A.equal(c.i, 0); A.equal(c.bal.tm, 500);
+  A.equal(C.health({'t2026-12': {tx: {a: t}}}, {cats: {}, wallets: {tm: {}}, debts: {}, today: '2026-12-15'}).list.length, 0);
+});

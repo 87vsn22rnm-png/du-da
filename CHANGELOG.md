@@ -1,6 +1,10 @@
 # Các phiên bản
 
-## 2.5.0 (bản TEST, chờ duyệt)
+## 2.6.0 (bản TEST, chờ duyệt)
+- Bán tài sản khác: bán hết hoặc một phần, nhập giá bán thực tế, tiền vào ví đã chọn. App so với giá tham khảo và tính lãi, lỗ nếu có tiền đã mua.
+- Tiền bán không tính là khoản thu. Sửa hoặc xóa lần bán thì tài sản và số dư ví tự đúng lại.
+
+## 2.5.0 (bản TEST)
 - Tài sản khác có thêm Ngoại tệ: USD, EUR, JPY và 17 loại khác, tự cập nhật theo giá bán ra của Vietcombank.
 - Tỷ giá lấy như giá vàng: một file công khai cạnh app, app không gửi số tiền đang có, không tự ghi vào sổ.
 

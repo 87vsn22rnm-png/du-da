@@ -30,6 +30,9 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.6
+Lần bán là giao dịch `k:'x', o:1` có thêm `v` (tài sản), `q`, `u`, `e` (tiền đã mua của phần bán), `j` (giá app hiện lúc bán). Tài sản giữ số lượng gốc, app tự trừ phần đã bán. Mở dữ liệu này bằng bản cũ hơn: số dư ví vẫn đúng, nhưng tài sản hiện như chưa bán và lần bán hiện như một lần trả nợ.
+
 ## V2.5
 Tài sản có thêm loại `fx`, `u` là mã tiền. Khóa mới `sotc-tg` giữ file tỷ giá gần nhất. Bản cũ hơn hiện ngoại tệ như tài sản loại Khác, theo tỷ giá lưu lúc nhập.
 
