@@ -1,6 +1,9 @@
 # Các phiên bản
 
-## 2.11.0 (bản TEST, chờ duyệt)
+## 2.11.1 (bản TEST, chờ duyệt)
+- Bỏ nút 000 cạnh các ô nhập tiền vì dễ đọc nhầm thành một phần của số tiền.
+
+## 2.11.0 (bản TEST)
 - Bỏ tab Để dành. Hũ thay phần này: mỗi hũ đặt được số tiền cần có, ngày muốn đủ và tiền có sẵn từ trước.
 - Ví để dành đã tạo ở bản cũ hiện như ví thường, số dư và giao dịch giữ nguyên, được tính vào tiền khả dụng.
 

@@ -1,5 +1,8 @@
 # Báo cáo kiểm thử
 
+## 2.11.1
+Bỏ nút 000 cạnh ô nhập tiền: PASS. Chạy lại đủ 37/37 và 90/90.
+
 ## 2.11.0
 37/37 test tính toán, 90/90 test trên app.
 

@@ -67,7 +67,7 @@ T(11, 'Hạn mức: đặt, trừ dần, báo vượt, bỏ', async p => {
 });
 T(12, 'Để dành bằng hũ: số tiền cần có, có sẵn, mỗi tháng cần bao nhiêu; không tính là chi, ví không đổi', async p => {
   await plan(p, 'Hũ'); await p.click('.row:has-text("3 hũ")'); await p.click('.ft .btn'); await p.waitForSelector('.sh', {state: 'detached'}); A.equal(await p.locator('.field .seg button:has-text("Để dành")').count(), 0);
-  await p.click('.cr:has-text("Để dành")'); await p.click('.shh button:has-text("Sửa")'); await p.fill('#j-n', 'Mua xe'); await p.fill('#j-g', '10000000'); await p.fill('#j-e', '2027-06-15'); await p.fill('#j-o', '1000000'); await p.click('.ft .btn'); await p.waitForSelector('#j-n', {state: 'detached'});
+  await p.click('.cr:has-text("Để dành")'); await p.click('.shh button:has-text("Sửa")'); await p.fill('#j-n', 'Mua xe'); await p.fill('#j-g', '10000000'); A.equal(await p.locator('.sh .mon button').count(), 0); await p.fill('#j-e', '2027-06-15'); await p.fill('#j-o', '1000000'); await p.click('.ft .btn'); await p.waitForSelector('#j-n', {state: 'detached'});
   A.match(await p.textContent('.sh .zone'), /1\.000\.000.*10% của 10\.000\.000.*Mỗi tháng cần 1\.500\.000.*15\/6/); await p.click('.shh button:has-text("Đóng")'); A.match(await p.textContent('.cr:has-text("Mua xe")'), /10% của/); await p.click('text=Sửa tỷ lệ'); await p.click('.ft .btn'); await p.waitForSelector('.sh', {state: 'detached'}); A.match(await p.textContent('.cr:has-text("Mua xe")'), /10% của/);
   A.deepEqual(await sums(p), [0, 0, 0]); A.equal(await bal(p, 'Ngân hàng'), 5000000);
 });
