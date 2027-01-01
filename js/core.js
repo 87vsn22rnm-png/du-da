@@ -502,5 +502,11 @@ function jarPlan(v, from, eff, pct) {
   if (base) o[from] = v[base]; for (const d of ds) if (d > from && d < eff) o[d] = v[d]; o[eff] = pct; return o;
 }
 
-return {jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+/* the day a wallet went below zero for the last time and stayed there; '' when it started that way, null when it is not below zero */
+function negSince(w, txs) {
+  const day = {}; for (const t of txs) { const a = t.k === 'i' ? (t.w === w.id ? t.a : 0) : t.k === 'e' ? (t.w === w.id ? -t.a : 0) : t.k === 't' ? (t.to === w.id ? t.a : 0) - (t.w === w.id ? t.a : 0) : t.w === w.id ? t.a * t.o : 0; if (a) day[t.d] = (day[t.d] || 0) + a; }
+  let b = w.o || 0, from = b < 0 ? '' : null; for (const d of Object.keys(day).sort()) { const was = b; b += day[d]; if (b >= 0) from = null; else if (was >= 0) from = d; } return from;
+}
+
+return {negSince, jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
