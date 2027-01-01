@@ -87,6 +87,7 @@ function readBackup(text) {
       for (const r of Object.values(d.rec || {})) if (r && (!okDate(r.next) || typeof r.a !== 'number')) stop('Khoản định kỳ trong file không hợp lệ');
       for (const x of Object.values(d.debts || {})) if (x && (typeof x.a !== 'number' || (x.dir !== 'lend' && x.dir !== 'borrow'))) stop('Khoản vay nợ trong file không hợp lệ');
       for (const x of Object.values(d.assets || {})) if (x && (!(typeof x.p === 'number' && x.p >= 0) || !(x.q == null || (typeof x.q === 'number' && x.q >= 0)))) stop('Tài sản trong file không hợp lệ');
+      if (d.jars != null && (!isObj(d.jars) || ['l', 'v', 'c', 'x', 'm'].some(k => d.jars[k] != null && (!isObj(d.jars[k]) || !Object.keys(d.jars[k]).every(okKey))))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì');
       if (d.bud != null && !isObj(d.bud) || d.set != null && !isObj(d.set)) stop('File sao lưu sai cấu trúc, chưa khôi phục gì');
       const st = d.set?.start; if (st != null && !(Number.isInteger(st) && st > 0 && st < 29)) stop('Cài đặt trong file không hợp lệ');
     } else { if (!isObj(d.tx || {})) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); for (const [k, t] of Object.entries(d.tx || {})) { if (!okKey(k) || !(t === null || isObj(t))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); if (t && !usable(t)) bad++; } }
@@ -470,5 +471,36 @@ function planBank(table, m, c) {
 /* a balance may be zero or below */
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
-return {rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+/* ---------- jars: how income is set aside. Nothing is stored per entry; balances always follow the ledger ----------
+   cfg.jars = {l: {jar: {n, i, c, s, to, g: amount to reach, e: by when, o: what it held before}}, v: {'YYYY-MM-DD': {jar: percent}}, c: {category: jar}, x: {income category: 1|0}, m: {move: {f, t, a, d, s}}, off}
+   v: the shares in force from that day on. to: the jar a removed one was merged into. */
+const jarPct = p => Math.round(Number(p) * 10);
+const splitPct = (a, parts) => { const l = parts.map(([id, p], i) => { const x = a * jarPct(p); return {id, i, a: Math.floor(x / 1000), r: x % 1000}; }); let rest = a - l.reduce((s, x) => s + x.a, 0); for (const x of [...l].sort((x, y) => y.r - x.r || x.i - y.i)) if (rest-- > 0) x.a++; return l.map(x => [x.id, x.a]); };
+const jarDays = J => Object.keys(J?.v || {}).filter(d => okDate(d) && isObj(J.v[d])).sort();
+const jarTakes = (J, c) => J?.x?.[c] != null ? !!J.x[c] : c !== 'hoan';
+function jars(J, txs, now) {
+  const all = Object.entries(J?.l || {}).filter(([, j]) => isObj(j)).map(([id, j]) => ({...j, id})).sort((a, b) => (a.s || 0) - (b.s || 0) || (a.id < b.id ? -1 : 1)), list = all.filter(j => !j.to), ds = jarDays(J); if (!list.length || !ds.length || J.off) return null;
+  const by = Object.fromEntries(all.map(j => [j.id, j])), end = id => { for (let i = 0; i < 30 && by[id]?.to; i++) id = by[id].to; return by[id] && !by[id].to ? id : by[id] ? list[0].id : null; };
+  const cut = {}, at = d => { let k = null; for (const x of ds) if (x <= d) k = x; return k && (cut[k] ||= all.filter(j => jarPct(J.v[k][j.id]) > 0).map(j => [j.id, J.v[k][j.id]])); };
+  const o = Object.fromEntries(list.map(j => [j.id, {...j, p: 0, bal: 0, in: 0, out: 0, mIn: 0, mOut: 0, cats: []}])), last = J.v[ds.filter(d => d <= now.today).at(-1) || ds[0]];
+  for (const j of list) o[j.id].p = jarPct(last[j.id]) / 10 || 0;
+  for (const c in J.c || {}) { const id = J.c[c] && end(J.c[c]); if (id) o[id].cats.push(c); }
+  const jarOf = c => J.c?.[c] ? end(J.c[c]) : null;
+  const split = t => { if (t.k !== 'i' || !jarTakes(J, t.c)) return []; const p = at(t.d), m = {}; if (!p) return []; for (const [id, a] of splitPct(t.a, p)) { const e = end(id); if (e) m[e] = (m[e] || 0) + a; } return Object.entries(m); };
+  let free = 0, mIn = 0; for (const j of all) if (okAmount(j.o)) o[end(j.id)].bal += j.o;
+  for (const t of txs) {
+    const m = now.inMonth(t.d); for (const [id, a] of split(t)) { o[id].bal += a; o[id].in += a; if (m) { o[id].mIn += a; mIn += a; } }
+    if (t.k === 'e' && t.d >= ds[0]) { const id = jarOf(t.c); if (!id) { free += t.a; continue; } o[id].bal -= t.a; o[id].out += t.a; if (m) o[id].mOut += t.a; }
+  }
+  const moves = Object.entries(J.m || {}).filter(([, x]) => isObj(x) && okAmount(x.a)).map(([id, x]) => ({...x, id, f: end(x.f), t: end(x.t)})).filter(x => x.f && x.t && x.f !== x.t).sort((a, b) => (b.s || 0) - (a.s || 0));
+  for (const x of moves) { o[x.f].bal -= x.a; o[x.t].bal += x.a; }
+  const l = list.map(j => o[j.id]); return {list: l, from: ds[0], free, mIn, moves, split, jarOf, sum: l.reduce((s, j) => s + j.bal, 0)};
+}
+/* the shares after a change: counted from `from`, the new ones in force from `eff` */
+function jarPlan(v, from, eff, pct) {
+  const o = {}, ds = Object.keys(v || {}).filter(d => isObj(v[d])).sort(), base = ds.filter(d => d <= from).at(-1) || ds[0]; if (eff < from) eff = from;
+  if (base) o[from] = v[base]; for (const d of ds) if (d > from && d < eff) o[d] = v[d]; o[eff] = pct; return o;
+}
+
+return {jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
