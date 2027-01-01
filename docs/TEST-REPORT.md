@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## 2.14.0
+47/47 test tính toán, 117/117 test trên app (95 cũ, 22 mới). Chromium, dữ liệu giả. Bảng đầy đủ: [V2.14-REPORT.md](V2.14-REPORT.md).
+
+16 test DD-214-01, 02, 04, 05, 06, 07 (trừ DD07b) được chạy thêm trên mã 2.13: cả 16 FAIL.
+
+| Mục | Kết quả |
+|---|---|
+| iPhone thật, Safari, Android thật | NOT TESTED |
+| Đồng bộ Claude DB với máy chủ thật (chỉ chạy bản giả lập) | NOT TESTED |
+
 ## 2.13.0
 39/39 test tính toán, 95/95 test trên app.
 
