@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef, useState} = htmPreact;
-const VER = '2.14.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.14.1', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -53,14 +53,14 @@ const FREQ = {m: 'Hằng tháng', w: 'Hằng tuần', y: 'Hằng năm'};
    One private collection per person, data/users/<id>: a "cfg" document (wallets, cats, bud, rec, debts, set) and one document per calendar month, "t2026-12" = {tx:{<id>:{…}}}.
    Every edit is a small patch merged by key, so two devices never overwrite each other; null marks something deleted.
    Transaction: k e|i|t|x (chi, thu, chuyển ví, vay nợ), a amount, c category, w wallet, to target wallet, d date, n note, s saved-at, b debt id, o +1|-1 direction for x. */
-const L = {mode: 'wait', docs: {}, raw: null, pend: {}, fly: {}, orig: {}, conf: [], busy: {}, db: null, base: '', fail: '', err: '', tries: 0, fresh: false, timer: 0, copied: 0, copyFail: false};
+const L = {mode: 'wait', docs: {}, raw: null, pend: {}, fly: {}, orig: {}, conf: [], busy: {}, db: null, base: '', fail: '', err: '', tries: 0, fresh: false, timer: 0, copied: 0, copyFail: false, guard: null, bare: false};
 const over = (...m) => { const o = {}; for (const id of new Set(m.flatMap(Object.keys))) o[id] = m.reduce((a, x) => merge(a, x[id]), undefined); return o; };
 const live = () => over(L.docs, L.fly, L.pend);
 const who = () => L.base || 'may';
 const waiting = () => { const o = over(L.fly, L.pend); return Object.values(o).reduce((n, p) => n + entries(p).length, 0); };
 const MSG = {
   full: 'Bộ nhớ máy đã đầy, chưa lưu được. Sao lưu rồi giải phóng bớt bộ nhớ.', disk: 'Máy không cho lưu, thay đổi này chưa được ghi.',
-  other: 'Sổ vừa được sửa ở cửa sổ khác. App đã tải bản mới, xem lại rồi bấm lần nữa.', wait: 'Sổ chưa mở xong, đợi một chút rồi bấm lại.',
+  other: 'Sổ vừa được sửa ở cửa sổ khác. App đã tải bản mới, xem lại rồi bấm lần nữa.', wait: 'Sổ chưa mở xong, đợi một chút rồi bấm lại.', guard: 'App đang giữ lại bản sổ cũ trước khi dùng phiên bản mới. Đợi vài giây rồi bấm lại.',
 };
 const no = m => { L.err = m; return false; };
 const why = e => /quota|exceed/i.test(`${e?.name} ${e?.message}`) || e?.code === 22 ? 'full' : 'disk';
@@ -71,6 +71,7 @@ function commit(ops) {
   L.err = '';
   if (S.demo) { S.demo = applyOps(S.demo, ops); change(); return true; }
   if (L.mode === 'local') {
+    if (L.guard) return no(MSG.guard);
     let raw; try { raw = ls.raw('sotc-may'); } catch { return no(MSG.disk); }
     if (raw !== L.raw) { reload(raw); return no(MSG.other); }
     const docs = applyOps(L.docs, ops), str = JSON.stringify(docs);
@@ -95,7 +96,7 @@ function mirror() {
   clearTimeout(mT);
   mT = setTimeout(async () => {
     const docs = live(), n = Core.countTx(docs);
-    try { await box.copy(who(), docs); L.copied = Date.now(); L.copyFail = false; const last = (await box.snaps(who())).find(s => s.why === 'day'); if (n && (!last || iso(new Date(last.at)) !== today())) await box.snap(who(), docs, 'day', n); } catch { L.copyFail = true; }
+    try { await box.copy(who(), docs); L.copied = Date.now(); L.copyFail = false; const last = (await box.snaps(who())).find(s => s.why === 'day'); if (Core.hasData(docs) && (!last || iso(new Date(last.at)) !== today())) await box.snap(who(), docs, 'day', n); } catch { L.copyFail = true; }
     if (top()?.t === 'health') paint();
   }, 250);
 }
@@ -160,24 +161,30 @@ async function boot() {
     change(); if (L.fresh) mirror();
   }, () => { clearTimeout(slow); L.fail = 'lost'; if (L.mode === 'wait') L.mode = 'down'; change(); });
 }
+/* The ledger as it was before this version writes to it for the first time. Nothing is written until the copy is made and read back (commit checks L.guard).
+   The version is noted only after that. When no copy can be made the person is told, and the next start tries again. */
+async function keepOld(docs) {
+  L.bare = false;
+  try { if (Core.hasData(docs)) await box.snap('may', docs, 'update', Core.countTx(docs), {pref: ls.get('sotc-xem')}); if (!ls.set('sotc-ver', VER)) throw new Error('not noted'); } catch { L.bare = L.copyFail = true; }
+  L.guard = null; if (L.bare) change();
+}
 /* A ledger that cannot be read is never treated as an empty one. */
 async function openLocal() {
   let raw = null, docs = null;
   try { raw = ls.raw('sotc-may'); } catch { L.fail = 'disk'; }
   if (raw !== null) try { docs = JSON.parse(raw); if (!isObj(docs)) docs = null; } catch {}
   if (docs) {
-    L.docs = docs; L.raw = raw; L.mode = 'local'; change();
-    /* the ledger as it was before this version writes to it for the first time */
-    if (ls.get('sotc-ver') !== VER) { const n = Core.countTx(docs); if (!n) ls.set('sotc-ver', VER); else box.snap('may', docs, 'update', n).then(() => ls.set('sotc-ver', VER), () => { L.copyFail = true; }); }
+    L.docs = docs; L.raw = raw; L.mode = 'local'; if (ls.get('sotc-ver') !== VER) L.guard = keepOld(docs); change(); await L.guard;
     return mirror();
   }
   let copy = null; try { copy = await box.getCopy('may'); } catch {}
-  if (raw === null && !(copy && (Core.countTx(copy.docs) || copy.docs.cfg?.started))) { L.docs = {}; L.raw = null; L.mode = 'local'; return change(); }
+  if (raw === null && !(copy && Core.hasData(copy.docs))) { L.docs = {}; L.raw = null; L.mode = 'local'; return change(); }
   L.raw = raw; L.copy = copy; L.mode = 'broken'; change();
 }
 /* Puts a whole ledger in place of the present one, after a safety copy of the present one. Returns '' or what went wrong. */
 async function replaceAll(docs, reason) {
   if (S.demo) S.demo = null;
+  await L.guard;
   const now = live(), n = Core.countTx(now);
   if (L.mode === 'broken') { if (L.raw) try { await box.snap('may', {raw: L.raw}, 'broken', 0); } catch {} }
   else if (Object.keys(now).length) try { await box.snap(who(), now, reason, n); } catch { if (Date.now() - (ls.get('sotc-luu') || 0) > 36e5) return 'Chưa tạo được bản giữ lại của sổ hiện tại nên chưa thay. Bấm Sao lưu ngay trước, rồi thử lại.'; }
@@ -253,12 +260,18 @@ function derive() {
   D.total = D.wal.reduce((s, w) => s + (w.x ? 0 : D.bal[w.id]), 0);
   D.bud = {all: c.bud?.all || 0, c: Object.fromEntries(Object.entries(c.bud?.c || {}).filter(([, v]) => v))};
   D.rec = rows(c.rec).sort((a, b) => a.next < b.next ? -1 : 1);
-  D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); const left = Math.max(0, d.a - got), c = d.cu && left ? pay.every(t => t.cu === d.cu && fxOf(t)) ? r2(d.ca - pay.reduce((s, t) => s + t.ca, 0)) : 0 : 0; return {...d, pay, got, left, own: Core.owedAt(d, D.tx, T), cl: c > 0 ? c : d.cu ? r2(left * d.ca / d.a) : 0}; });
+  D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); const left = Math.max(0, d.a - got), c = d.cu && left ? pay.every(t => t.cu === d.cu && fxOf(t)) ? r2(d.ca - pay.reduce((s, t) => s + t.ca, 0)) : 0 : 0; const was = pay.filter(t => t.d <= T), own = Core.owedAt(d, D.tx, T), more = (D.paid[d.id] || []).filter(t => t.d > T && !pay.includes(t)).reduce((s, t) => s + (t.ca || 0), 0), cn = d.cu && own ? was.every(t => t.cu === d.cu && fxOf(t)) ? r2(d.ca - more - was.reduce((s, t) => s + t.ca, 0)) : 0 : 0;
+    /* own, cn, done: owed today and paid so far. left, cl, got: after everything entered ahead. need: still open on the due day; slip: the first repayment entered for after it */
+    const by = d.due && d.due > T ? d.due : T; return {...d, pay, got, left, own, done: was.reduce((s, t) => s + t.a, 0), cn: cn > 0 ? cn : d.cu ? r2(own * d.ca / d.a) : 0, need: Core.owedAt(d, D.tx, by), slip: d.due && pay.map(t => t.d).filter(x => x > by).sort()[0] || '', cl: c > 0 ? c : d.cu ? r2(left * d.ca / d.a) : 0}; });
   const held = rows(c.assets).map(x => { const g = liveP(x), y = g ? {...x, p0: x.p, d0: x.d, p: g, d: liveDay(x.t), live: 1} : x, z = Core.holding(y, D.trades[x.id] || []); return {...z, v: Core.assetValue(z)}; }); D.assets = held.filter(x => !x.gone); D.gone = held.filter(x => x.gone); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
   D.trips = rows(c.trips).sort((a, b) => a.from < b.from ? 1 : -1); D.trip = D.trips.find(onTrip);
   D.jar = Core.jars(c.jars, D.now, {today: today(), inMonth: d => periodOf(d) === cur(), trips: Object.fromEntries(D.trips.filter(t => t.j).map(t => [t.n, t.j]))});
   D.lab = new Map(); for (const t of D.tx) if (t.l) { const o = D.lab.get(t.l) || D.lab.set(t.l, {n: t.l, l: []}).get(t.l); o.l.push(t); }
-  D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => ({...w, ...Core.card(w, D.now, T)}));
+  D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => {
+    /* plan: payments entered ahead. What they cover by the due day is no longer coming up; what is late stays late until it is paid */
+    const k = {...w, ...Core.card(w, D.now, T)}, plan = D.later.filter(t => t.k === 't' && t.to === w.id).sort((a, b) => a.d < b.d ? -1 : 1), by = plan.reduce((s, t) => s + (k.due && t.d <= k.due ? t.a : 0), 0);
+    return {...k, plan, soon: Math.max(0, (k.bill || 0) - Math.max(k.late, by)), slip: plan.find(t => k.late || t.d > k.due)?.d || ''};
+  });
   applySize();
 }
 const cat = id => D.cats[id] || {n: 'Danh mục đã xóa', i: 'dots-three-outline', c: 5};
@@ -280,7 +293,7 @@ const before = ym => { const p = addM(ym, -1), all = listOf(p); if (ym !== cur()
 
 /* ---------- transactions ---------- */
 /* r = the recurring item and due day it was recorded for; g = the repayment an interest entry came with */
-const F = ['k', 'a', 'c', 'w', 'to', 'd', 'n', 's', 'b', 'o', 'p', 'r', 'g', 'l', 'h', 'v', 'q', 'u', 'e', 'j', 'cu', 'ca', 'cr']; /* cu, ca, cr = paid in a foreign currency: which, how much, the rate used; a is always in đồng. l = label, h = the bill a split entry belongs to; a sold asset: v which, q how much, u unit, e its cost, j the price the app showed for one unit */
+const F = ['k', 'a', 'c', 'w', 'to', 'd', 'n', 's', 'b', 'o', 'p', 'r', 'g', 'l', 'h', 'v', 'q', 'u', 'e', 'j', 'cu', 'ca', 'cr', 'nr']; /* r = recurring item:period it is the record of, nr = the one it only looks like; cu, ca, cr = paid in a foreign currency: which, how much, the rate used; a is always in đồng. l = label, h = the bill a split entry belongs to; a sold asset: v which, q how much, u unit, e its cost, j the price the app showed for one unit */
 /* commit, close the sheet, tell; or keep the sheet open with the reason */
 const done = (ops, msg, undo, close = pop) => { if (!commit(ops)) { top() ? setF({err: L.err}) : say(L.err); return false; } close?.(); if (msg) say(msg, undo); return true; };
 const stale = old => { const t = at(S.demo || live(), [month(old.d), 'tx', old.id]); return !t || F.some(k => (t[k] ?? null) !== (old[k] ?? null)); };
@@ -327,7 +340,7 @@ function saveTx() {
   if (f.k === 'x' && !f.old) return saveLoan(f);
   if ((f.k === 'e' || f.k === 'i') && (!f.c || cat(f.c).k !== f.k)) return bad('Chọn một danh mục bên dưới');
   if (f.k === 't' && (!f.w || !f.to || f.w === f.to)) return bad('Chọn hai ví khác nhau');
-  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, g: old?.g || null, l: (f.k === 'e' || f.k === 'i') && sameLab(f.l) || null, h: old?.h || null, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {}), id: old?.id || uid()};
+  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, nr: old?.nr || null, g: old?.g || null, l: (f.k === 'e' || f.k === 'i') && sameLab(f.l) || null, h: old?.h || null, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {}), id: old?.id || uid()};
   const parts = (f.k === 'e' || f.k === 'i') && f.parts || [], cut = parts.length && Core.splitRest(f.a, f.c, parts);
   if (cut) { if (cut.err) return bad(cut.err); t.a = cut.rest; t.h ||= uid(); if (f.cu) t.ca = r2(f.ca - parts.reduce((s, x) => s + r2(x.a / f.cr), 0)); }
   if (old && stale(old)) return bad('Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.');
@@ -345,8 +358,8 @@ function saveTx() {
   if (f.rec) { const key = `${f.rec}:${f.recDue}`; if (!r || r.next !== f.recDue || D.tx.some(x => x.r === key)) return bad('Kỳ này đã được ghi rồi, không ghi lần nữa.'); t.r = key; }
   ops.push([month(t.d), {tx: {[t.id]: pack(t, !!old)}}]);
   undo.push(old ? [month(old.d), {tx: {[t.id]: pack(old, true)}}] : [month(t.d), {tx: {[t.id]: null}}]);
-  parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, ...(f.cu ? {ca: r2(x.a / f.cr)} : {}), r: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
-  if (r) { ops.push(['cfg', {rec: {[r.id]: {next: advance(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
+  parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, ...(f.cu ? {ca: r2(x.a / f.cr)} : {}), r: null, nr: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
+  if (r) { ops.push(['cfg', {rec: {[r.id]: {next: nextOpen(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
   if (!done(ops)) return;
   if (t.d > today()) return say(`${old ? 'Đã sửa' : 'Đã ghi trước'} ${amtF(f)}. Tính vào số dư từ ${dm(t.d)}.`, undo);
   if (parts.length) return say(`${old ? 'Đã tách' : 'Đã ghi'} ${amtF(f)} vào ${parts.length + 1} mục.`, undo);
@@ -381,6 +394,15 @@ function saveLoan(f) {
   done(ops, msg, undo);
 }
 /* Deleting an entry. A loan's own entry takes its amount off the debt, and the debt goes with it when nothing is left. */
+/* the next period with no entry of its own yet */
+const nextOpen = r => { const has = new Set(D.tx.map(t => t.r).filter(Boolean)); let n = advance(r); for (let i = 0; i < 400 && has.has(`${r.id}:${n}`); i++) n = advance({...r, next: n}); return n; };
+/* an entry that looks like a recurring period: one and the same, or two */
+function pairRec(x, one) {
+  const t = D.tx.find(t => t.id === x.t), r = D.rec.find(r => r.id === x.rec); if (!t || !r) return;
+  const p = one ? {r: x.key, nr: null} : {nr: x.key}, ops = [[month(t.d), {tx: {[t.id]: p}}]], undo = [[month(t.d), {tx: {[t.id]: {r: t.r || null, nr: t.nr || null}}}]];
+  if (one && r.next === x.d) { ops.push(['cfg', {rec: {[r.id]: {next: nextOpen(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
+  commit(ops) ? say(one ? `Đã gắn với khoản định kỳ ${x.name}, chỉ tính một lần.` : 'Đã giữ thành hai khoản khác nhau.', undo) : say(L.err);
+}
 function dropTx() {
   const f = top().f, t = f.old, d = t.k === 'x' && !LM[f.m].pay && debt(t.b), name = `${title(t)}, ${vnd(t.a)}`;
   if (stale(t)) return setF({err: 'Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.'});
@@ -392,7 +414,7 @@ function dropTx() {
   }
   /* the period a recurring item was recorded for is open again, if it is the latest one */
   const [rid, on] = (t.r || '').split(':'), r = D.rec.find(r => r.id === rid);
-  if (r && r.next === advance({...r, next: on})) { ops.push(['cfg', {rec: {[r.id]: {next: on}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
+  if (r && r.next > on && r.next === nextOpen({...r, next: on})) { ops.push(['cfg', {rec: {[r.id]: {next: on}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
   if (!done(ops)) return;
   if (top()?.t === 'debt' && !debt(top().f.id)) pop();
   say(`Đã xóa ${name}${all.length > 1 ? ' và tiền lãi đi kèm' : ''}.`, undo);
@@ -479,12 +501,13 @@ function Home() {
     ${keep != null ? html`<${Meter} v=${Math.max(0, keep)} max=${1} /><p class="sub">${keep >= 0 ? `Giữ lại ${Math.round(keep * 100)}% thu nhập tháng này` : `Chi nhiều hơn thu ${vnd(s.e - s.i)}`}</p>` : ''}
   </div></section>
   <div class="w">
+    ${L.bare && !S.demo && html`<section class="sec"><button type="button" class="zone ask" onClick=${() => push('bk')}><${Tile} i="warning-circle" c="1" /><span class="tx"><b>Chưa giữ được bản sổ trước khi cập nhật</b><span>Sổ vẫn nguyên. Sao lưu ra file trước khi ghi tiếp</span></span><${Ic} n="b-caret-right" /></button></section>`}
     ${D.neg.length > 0 && html`<section class="sec"><div class="stack">${D.neg.map(w => html`<button type="button" key=${w.id} class="zone ask" onClick=${() => push('neg', {id: w.id})}><${Tile} i="warning-circle" c="1" /><span class="tx"><b>${w.n} đang âm ${vnd(-D.bal[w.id])}</b><span>Xem cách sửa cho khớp tiền thật</span></span><${Ic} n="b-caret-right" /></button>`)}</div></section>`}
     ${D.trip ? html`<section class="sec"><${TripRow} t=${D.trip} /></section>` : D.now.slice(0, 30).filter(t => t.cu && t.k === 'e' && t.d <= today() && days(t.d, today()) < 3).length > 1 && !D.trips.some(t => t.from <= today() && days(t.to, today()) < 4) && html`<section class="sec"><button type="button" class="zone ask" onClick=${() => newTrip()}><${Tile} i="airplane-tilt" c="4" /><span class="tx"><b>Đang đi xa?</b><span>Bật chuyến đi để khỏi chọn lại loại tiền và nhãn</span></span><${Ic} n="b-caret-right" /></button></section>`}
     <section class="sec"><${Left} />${D.jar && html`<div style="margin-top:12px"><${JarRow} /></div>`}</section>
     ${s.e > 0 && html`<section class="sec"><${Hd} t=${`Chi tháng ${m} vào đâu`} a="Báo cáo" on=${() => go('rep', {rep: 'm', ym: null})} /><${CatBars} list=${list} k="e" cap=${5} on=${id => go('book', {fk: '', fw: '', fc: id, fl: '', q: '', ym: null})} /></section>`}
     ${tips.length > 0 && html`<section class="sec"><${Hd} t="Nhận xét" /><div>${tips.map(x => html`<button type="button" class="tip" disabled=${!x.go} onClick=${() => x.go.bud ? go('plan', {plan: 'bud'}) : go('book', {fk: '', fw: '', fc: x.go.cat, fl: '', q: '', ym: null})}><${Ic} n=${{good: 'b-check', bad: 'i-warning-circle', warn: 'i-warning-circle'}[x.tone]} c=${{good: 'cin', bad: 'cout', warn: 'cwarn'}[x.tone]} /><span>${x.text}</span></button>`)}</div></section>`}
-    ${due.length > 0 && html`<section class="sec"><${Hd} t="Sắp đến hạn" a="Dự báo" on=${() => push('fore', {n: 30})} /><div>${due.map(x => html`<div class="row"><${Tile} i=${x.i} c=${x.c} /><span class="tx"><b>${x.name}</b><span class=${x.d < today() ? 'cout' : ''}>${dueText(x.d)} · ${vnd(x.a)}</span></span><button type="button" class="btn q" onClick=${x.on}>${x.do || 'Ghi'}</button></div>`)}</div></section>`}
+    ${due.length > 0 && html`<section class="sec"><${Hd} t="Sắp đến hạn" a="Dự báo" on=${() => push('fore', {n: 30})} /><div>${due.map(x => html`<div class="row"><${Tile} i=${x.i} c=${x.c} /><span class="tx"><b>${x.name}</b><span class=${x.d < today() ? 'cout' : ''}>${dueText(x.d)} · ${vnd(x.a)}</span>${x.slip && html`<span>Đã ghi trước lần ${x.name.startsWith('Thu') ? 'thu' : 'trả'} ngày ${dm(x.slip)}</span>`}</span><button type="button" class="btn q" onClick=${x.on}>${x.do || 'Ghi'}</button></div>`)}</div></section>`}
     <${Ahead} />
     <section class="sec"><${Hd} t="Gần đây" a=${D.tx.length > 0 && 'Xem tất cả'} on=${() => go('book', {fk: '', fw: '', fc: '', fl: '', q: '', ym: null})} />
       ${D.tx.length ? html`<${DayList} list=${D.now.slice(0, 6)} />` : html`<div class="empty"><b>Chưa có khoản nào</b>Bấm nút dấu cộng bên dưới để ghi khoản đầu tiên.</div>`}</section>
@@ -496,8 +519,8 @@ function Home() {
 }
 /* everything with a due day within n days, late ones included */
 const dues = n => [...D.rec.filter(r => !r.off).map(r => ({d: r.next, a: r.a, name: r.n || cat(r.c).n, i: cat(r.c).i, c: cat(r.c).c, on: () => payRec(r)})),
-  ...D.debts.filter(x => x.left && x.due).map(x => ({d: x.due, a: x.left, name: x.dir === 'lend' ? `Thu nợ ${x.who}` : `Trả nợ ${x.who}`, i: x.dir === 'lend' ? LM.collect.i : LM.repay.i, c: x.dir === 'lend' ? 0 : 1, on: () => payDebt(x)})),
-  ...D.cards.flatMap(k => [k.late > 0 && [k.lateDue, k.late], k.bill > k.late && [k.due, k.bill - k.late]].filter(Boolean).map(([d, a]) => ({d, a, name: `Trả thẻ ${k.n}`, i: 'credit-card', c: 1, on: () => payCard(k)})))].filter(x => days(today(), x.d) <= n).sort((a, b) => a.d < b.d ? -1 : 1);
+  ...D.debts.filter(x => x.need && x.due).map(x => ({d: x.due, a: x.need, slip: x.slip, name: x.dir === 'lend' ? `Thu nợ ${x.who}` : `Trả nợ ${x.who}`, i: x.dir === 'lend' ? LM.collect.i : LM.repay.i, c: x.dir === 'lend' ? 0 : 1, ...(x.slip ? {do: 'Xem', on: () => push('debt', {id: x.id})} : {on: () => payDebt(x)})})),
+  ...D.cards.flatMap(k => [k.late > 0 && [k.lateDue, k.late], k.soon > 0 && [k.due, k.soon]].filter(Boolean).map(([d, a]) => ({d, a, slip: k.slip, name: `Trả thẻ ${k.n}`, i: 'credit-card', c: 1, ...(k.slip ? {do: 'Xem', on: () => push('card', {id: k.id})} : {on: () => payCard(k)})})))].filter(x => days(today(), x.d) <= n).sort((a, b) => a.d < b.d ? -1 : 1);
 const findings = () => { const ym = cur(), b = before(ym), had = m => { const l = listOf(m); return l.length ? total(l) : null; }; return Core.insights({now: listOf(ym).filter(t => t.d <= today()), prev: b.all, same: b.part ? 'cùng kỳ tháng trước' : 'tháng trước', name: id => cat(id).n, limits: Object.fromEntries(Object.entries(D.bud.c).filter(([id]) => D.cats[id])), dueSoon: dues(7).length, last: had(addM(ym, -1)), last2: had(addM(ym, -2))}); };
 /* what others owe me and what I owe, with the two ways to add to them */
 const Loans = ({on}) => html`<div class="two"><button type="button" class="zone" disabled=${!on} style="opacity:1" onClick=${on}><span class="dim">Phải thu</span><${Fig} two n=${owed('lend')} /></button><button type="button" class="zone" disabled=${!on} style="opacity:1" onClick=${on}><span class="dim">Phải trả</span><${Fig} two n=${owed('borrow')} /></button>
@@ -636,10 +659,10 @@ function Recs() {
     ${subs.length ? html`<p class="dim">${on} đang dùng${subs.length - on ? `, ${subs.length - on} tạm dừng` : ''}. Khoảng ${vnd(m)} mỗi tháng, ${vnd(m * 12)} mỗi năm.</p><div>${subs.map(r => html`<${RecRow} r=${r} />`)}</div>` : html`<p class="dim">Netflix, Spotify, iCloud, Internet… ghi vào đây để biết mỗi năm tốn bao nhiêu.</p>`}</section>
   <section class="sec"><${Hd} t="Thu chi định kỳ" a="Thêm" on=${() => push('rec', {k: 'e', a: 0, c: '', w: lastW('e'), n: '', f: 'm', next: today()})} />${rest.length ? html`<div>${rest.map(r => html`<${RecRow} r=${r} />`)}</div>` : html`<div class="empty"><b>Chưa có khoản định kỳ</b>Thêm lương, tiền nhà, điện nước, học phí. Gần đến hạn, khoản đó hiện ở trang Tổng quan, bấm Ghi là vào sổ.</div>`}</section>`;
 }
-const aheadD = d => d.own === d.left ? '' : d.cu ? `. Tính đến hôm nay là ${vnd(d.own)}` : `. Sau các khoản ghi trước còn ${vnd(d.left)}`;
+const aheadD = d => (d.own === d.left ? '' : `. Sau các khoản ghi trước còn ${leftF(d)}`) + (d.need && d.slip ? `. Lần ${d.dir === 'lend' ? 'thu' : 'trả'} ghi ngày ${dm(d.slip)} là sau hạn` : '');
 function Debts() {
   const paid = D.debts.filter(d => !d.left && !d.own), due0 = k => D.debts.filter(d => d.dir === k && (d.left || d.own));
-  const one = d => html`<${Bar} i="handshake" c=${d.dir === 'lend' ? 0 : 1} n=${d.who} a=${d.left || d.own ? `Còn ${d.cu ? curF(d.cl, d.cu) : num(d.own)}` : 'Đã xong'} v=${d.got} max=${d.a} sub=${`${d.cu ? `${d.left ? `Bằng ${vnd(d.left)} lúc vay` : curF(d.ca, d.cu)}` : `Đã trả ${num(d.got)} trên ${num(d.a)}`}${d.left && d.due ? `. ${dueText(d.due)}` : ''}${aheadD(d)}`} on=${() => push('debt', {id: d.id})} />`;
+  const one = d => html`<${Bar} i="handshake" c=${d.dir === 'lend' ? 0 : 1} n=${d.who} a=${d.left || d.own ? `Còn ${d.cu ? curF(d.cn, d.cu) : num(d.own)}` : 'Đã xong'} v=${d.done} max=${d.a} sub=${`${d.cu ? `${d.own ? `Bằng ${vnd(d.own)} lúc vay` : curF(d.ca, d.cu)}` : `Đã trả ${num(d.done)} trên ${num(d.a)}`}${d.own && d.due ? `. ${dueText(d.due)}` : ''}${aheadD(d)}`} on=${() => push('debt', {id: d.id})} />`;
   return html`<section class="sec"><${Loans} /></section>
   ${!D.debts.length && html`<section class="sec"><div class="empty"><b>Chưa có khoản vay nào</b>Cho ai mượn tiền hoặc đi vay thì ghi ở đây, trả bớt lần nào ghi lần đó. Tiền vay, trả không tính vào thu, chi.</div></section>`}
   ${['lend', 'borrow'].map(k => due0(k).length > 0 && html`<section class="sec"><${Hd} t=${k === 'lend' ? 'Người ta nợ mình' : 'Mình nợ người ta'} />${due0(k).map(one)}</section>`)}
@@ -869,6 +892,7 @@ X.card = ({f}) => {
   return html`<${Sheet} t=${k.n} right="Sửa" onRight=${() => editWal(k)} foot=${k.debt > 0 && html`<${Save} t="Trả thẻ" on=${() => payCard(k)} />`}>
     <div class="zone"><span class="dim">${k.extra ? 'Thẻ đang dư tiền' : 'Dư nợ hiện tại'}</span><${Fig} n=${k.extra || k.debt} />${k.extra > 0 && html`<span>Đã trả nhiều hơn số nợ. Lần mua tới được trừ vào đây trước.</span>`}${k.lim > 0 && html`<${Meter} v=${k.debt} max=${k.lim} cls=${lvl(k.debt, k.lim)} /><span>${k.left >= 0 ? `Còn dùng được ${vnd(k.left)}` : `Vượt hạn mức ${vnd(-k.left)}`}</span>`}</div>
     ${k.late > 0 && html`<div class="zone" style="margin-top:12px"><b class="cout">Quá hạn ${vnd(k.late)}</b><p>Hạn trả là ${dm(k.lateDue)}, đã qua ${days(k.lateDue, today())} ngày.</p></div>`}
+    ${k.plan.length > 0 && html`<div style="padding-top:12px">${k.plan.map(t => html`<${Fact} key=${t.id} t=${`Ghi trước lần trả ngày ${dm(t.d)}`} v=${vnd(t.a)} />`)}</div>`}${k.slip && (k.late || k.soon) > 0 && html`<p class="cwarn" style="padding-top:8px;font-weight:600">Lần trả ngày ${dm(k.slip)} là sau hạn ${dm(k.late ? k.lateDue : k.due)}. Ngân hàng có thể tính phí trả chậm.</p>`}
     ${k.stmt && html`<br /><${Hd} t="Kỳ sao kê, ước tính từ sổ" /><div><${Fact} t=${`Sao kê ngày ${dm(k.stmt)}`} v=${vnd(k.billed)} />${k.prev > 0 && html`<${Fact} t="Trong đó kỳ trước chưa trả" v=${vnd(k.prev)} c="cout" />`}${k.pay > 0 && html`<${Fact} t="Đã trả sau sao kê" v=${vnd(k.pay)} />`}${k.back > 0 && html`<${Fact} t="Hoàn tiền sau sao kê" v=${vnd(k.back)} />`}<${Fact} t=${`Còn phải trả của kỳ ${dm(k.stmt)}`} v=${vnd(k.bill)} />${k.bill > k.late && html`<${Fact} t=${k.late ? `Phần đến hạn ${dm(k.due)}` : 'Hạn trả'} v=${k.late ? vnd(k.bill - k.late) : `${dm(k.due)}, ${dueText(k.due).toLowerCase()}`} />`}${k.debt > k.bill && html`<${Fact} t=${`Chờ sao kê ngày ${dm(k.next)}`} v=${vnd(k.debt - k.bill)} /><${Fact} t="Hạn trả của kỳ đó" v=${dm(k.nextDue)} />`}</div><p class="dim" style="font-size:.92rem;padding-top:10px">Tính từ các khoản đã ghi, chưa có phí và lãi của ngân hàng. Khi trả, hãy theo số trên sao kê thật.</p><br />`}
     <div><${Fact} t="Hạn mức tín dụng" v=${k.lim ? vnd(k.lim) : 'Chưa đặt'} /><${Fact} t="Ngày sao kê" v=${k.st ? `Ngày ${k.st}` : 'Chưa đặt'} /><${Fact} t="Ngày đến hạn" v=${k.pd ? `Ngày ${k.pd}` : 'Chưa đặt'} /></div>
     <p class="dim" style="padding:14px 0;font-size:.92rem">Mua bằng thẻ được tính là chi vào ngày mua. Trả thẻ là chuyển tiền từ ví sang thẻ, không tính chi lần nữa.</p>
@@ -975,14 +999,16 @@ const NetLine = () => {
 /* dự báo dòng tiền */
 X.fore = ({f}) => {
   const n = f.n || 30, start = D.worth.free;
-  const ds = Core.dailySpend(D.tx, D.rec, D.wal, today()), inc = ds && f.ds !== 0, c = Core.forecast({today: today(), n, start, daily: inc ? ds.a : 0, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))}), lost = D.debts.filter(d => d.left && !d.due).length;
+  const ds = Core.dailySpend(D.tx, D.rec, D.wal, today()), inc = ds && f.ds !== 0, c = Core.forecast({today: today(), n, start, daily: inc ? ds.a : 0, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))}), lost = D.debts.filter(d => d.own && !d.due).length;
   return html`<${Sheet} t="Dự báo"><${Seg} label="Số ngày" v=${n} on=${n => setF({n, day: undefined})} opts=${[[30, '30 ngày'], [60, '60 ngày'], [90, '90 ngày']]} />
     <div class="zone" style="margin-top:14px"><span class="dim">Tiền khả dụng dự kiến ngày ${dm(addD(today(), n))}</span><span class=${c.end < 0 ? 'cout' : ''}><${Fig} n=${c.end} /></span><span>Hiện có ${vnd(start)}, dự kiến vào ${vnd(c.cin)}, ra ${vnd(c.cout)}${inc ? `, chi hằng ngày ${vnd(c.day)}` : ''}</span></div>
     ${ds && html`<${Tog} t=${`Tính chi hằng ngày, khoảng ${vnd(ds.a)}`} v=${inc} on=${v => setF({ds: v ? 1 : 0})} />`}
     ${c.low.v < 0 && html`<p class="cout" style="padding-top:12px;font-weight:600">Có thể thiếu ${vnd(-c.low.v)} vào ngày ${dm(c.low.d)}.</p>`}
+    ${c.twins.map(x => html`<div class="zone" key=${x.key} style="margin-top:12px"><b>Có thể trùng: ${x.name}, ${vnd(x.a)} ngày ${dm(x.d)}</b><p>Khoản định kỳ này và khoản${x.note ? ` "${x.note}"` : ''} tự ghi có cùng ngày, ví, danh mục và số tiền. Dự báo đang tính cả hai.</p><div class="two ab"><button type="button" class="btn s" onClick=${() => pairRec(x, 1)}>Là một</button><button type="button" class="btn s" onClick=${() => pairRec(x)}>Khác nhau</button></div></div>`)}
+    ${c.slips.map(x => html`<p class="cwarn" style="padding-top:12px;font-weight:600">${{lend: 'Thu nợ ', borrow: 'Trả nợ '}[x.kind] || ''}${x.name}: hạn ${dm(x.due)}, lần ${x.kind === 'lend' ? 'thu' : 'trả'} ${vnd(x.a)} ghi ngày ${dm(x.d)}, trễ ${days(x.due, x.d)} ngày. ${x.kind === 'lend' ? 'Dự báo cộng tiền vào ngày thu.' : 'Dự báo trừ tiền vào ngày đến hạn, không trừ lần nữa.'}</p>`)}
     <${Line} v=${c.line} day=${f.day ?? n} on=${day => setF({day})} />
     <p class="dim" style="font-size:.92rem">Dự báo chỉ dựa trên số dư, khoản định kỳ, công nợ có hẹn ngày và thẻ đến hạn đã nhập trong app. ${inc ? `Chi hằng ngày là mức trung bình ${ds.weeks} tuần gần nhất, bỏ tuần cao nhất và thấp nhất, không gồm khoản định kỳ. Phần ước tính này trừ dần mỗi ngày, kể cả khi hay mua bằng thẻ.` : ds ? 'Chưa gồm chi tiêu hằng ngày.' : 'Chưa gồm chi tiêu hằng ngày: cần ghi sổ đủ 4 tuần để tính mức trung bình.'} Đây không phải số dư được bảo đảm.</p>
-    <details class="dim" style="font-size:.92rem;padding-top:8px"><summary style="min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600">Dự báo này giả định gì<${Ic} n="b-caret-down" /></summary><ul style="padding-left:18px;line-height:1.5"><li>Bắt đầu từ tiền mặt, ngân hàng, ví điện tử đang dùng. Không tính hạn mức thẻ, vàng, ngoại tệ, tài sản khác.</li><li>Mua bằng thẻ trừ tiền vào ngày trả thẻ của kỳ đó, không trừ ngày mua. Số thẻ là ước tính từ sổ.</li><li>Khoản định kỳ đã ghi trước thì chỉ tính một lần.</li><li>Công nợ có hẹn ngày được coi là trả đúng hẹn.</li>${c.skip.hidden > 0 && html`<li>${c.skip.hidden} khoản định kỳ ở ví đang ẩn không tính.</li>`}${c.skip.cards.length > 0 && html`<li>Thẻ ${c.skip.cards.join(', ')} chưa đặt ngày sao kê và ngày đến hạn nên chưa tính lúc trả.</li>`}${lost > 0 && html`<li>${lost} khoản vay nợ chưa hẹn ngày nên chưa tính.</li>`}</ul></details>
+    <details class="dim" style="font-size:.92rem;padding-top:8px"><summary style="min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600">Dự báo này giả định gì<${Ic} n="b-caret-down" /></summary><ul style="padding-left:18px;line-height:1.5"><li>Bắt đầu từ tiền mặt, ngân hàng, ví điện tử đang dùng. Không tính hạn mức thẻ, vàng, ngoại tệ, tài sản khác.</li><li>Mua bằng thẻ trừ tiền vào ngày trả thẻ của kỳ đó, không trừ ngày mua. Số thẻ là ước tính từ sổ.</li><li>Khoản định kỳ chỉ được coi là đã ghi khi ghi từ chính khoản định kỳ đó, hoặc khi đã xác nhận là một khoản.</li><li>Nợ phải trả và thẻ trừ vào ngày đến hạn, tính từ số còn nợ hôm nay. Phần quá hạn trừ ngay hôm nay.</li><li>Tiền hoàn hay khoản trả ghi sau ngày đến hạn không làm mất khoản phải trả trước đó.</li><li>Tiền cho vay vào đúng ngày đã ghi thu, phần chưa ghi thì vào ngày hẹn.</li>${c.skip.hidden > 0 && html`<li>${c.skip.hidden} khoản định kỳ ở ví đang ẩn không tính.</li>`}${c.skip.cards.length > 0 && html`<li>Thẻ ${c.skip.cards.join(', ')} chưa đặt ngày sao kê và ngày đến hạn nên chưa tính lúc trả.</li>`}${lost > 0 && html`<li>${lost} khoản vay nợ chưa hẹn ngày nên chưa tính.</li>`}</ul></details>
     <${Hd} t="Các khoản dự kiến" />${c.ev.length ? html`<div>${c.ev.map(x => html`<div class="row"><span class="tx"><b>${{lend: 'Thu nợ ', borrow: 'Trả nợ '}[x.kind] || ''}${x.name}</b><span>${dm(x.d)}${x.late ? ', đã quá hạn' : ''}</span></span><span class=${'am ' + (x.a > 0 ? 'cin' : '')}>${((x.a > 0 ? '+' : '−') + nf(x.a))}</span></div>`)}</div>` : html`<div class="empty"><b>Chưa có khoản nào</b>Thêm khoản định kỳ ở trang Kế hoạch để dự báo có ý nghĩa.</div>`}<//>`;
 };
 /* one line over the coming days; drag or use the arrow keys to read a day */
@@ -1116,7 +1142,7 @@ X.rew = ({f}) => {
     <div class="hd"><h2>Đang ở ${w.n}</h2><button type="button" class="lnk" onClick=${() => setF({on: pick.length === l.length ? {} : Object.fromEntries(l.map(t => [t.id, true]))})}>${pick.length === l.length ? 'Bỏ chọn' : 'Chọn hết'}</button></div>
     <div>${l.slice(0, max).map(t => html`<button type="button" class="row" key=${t.id} role="checkbox" aria-checked=${!!f.on[t.id]} onClick=${() => flip(t)}><span class=${'ck' + (f.on[t.id] ? ' on' : '')}>${f.on[t.id] && html`<${Ic} n="b-check" />`}</span><span class="tx"><b>${title(t)}</b><span>${dm(t.d)} · ${cat(t.c).n}</span></span><span class=${'am ' + (t.k === 'i' ? 'cin' : '')}>${(t.k === 'i' ? '+' : '−') + nf(t.a)}</span></button>`)}</div>${l.length > max && html`<button type="button" class="lnk" onClick=${() => setF({more: max + 100})}>Xem thêm ${l.length - max} khoản</button>`}<//>`;
 };
-const strip = ({id, pay, got, left, own, cl, ...o}) => o;
+const strip = ({id, pay, got, left, own, cl, done: paid, cn, need, slip, ...o}) => o;
 /* hạn mức */
 X.bud = ({f}) => {
   const all = f.c === 'all', old = all ? D.bud.all : D.bud.c[f.c] || 0, a = avg3(f.c), put = v => ({bud: all ? {all: v} : {c: {[f.c]: v}}}), keepB = (v, m) => done([cfgOp(put(v))], m, [['cfg', put(old || null)]]);
@@ -1142,7 +1168,7 @@ X.rec = ({f}) => {
     <${Pick} id="r-f" label="Lặp lại" v=${f.f} on=${v => setF({f: v})} opts=${Object.entries(FREQ)} />
     <${DateF} id="r-d" label=${f.sub ? 'Ngày gia hạn tới' : 'Lần tới đến hạn'} v=${f.next} on=${next => setF({next})} />
     ${f.k === 'e' && html`<${Tog} t="Là dịch vụ đăng ký" v=${f.sub} on=${sub => setF({sub})} />`}
-    ${old && html`<${Tog} t="Tạm dừng" v=${f.off} on=${off => setF({off})} /><br /><button type="button" class="btn s" onClick=${() => { done([cfgOp({rec: {[old.id]: {next: advance(old)}}})], 'Đã bỏ qua lần này.', [['cfg', {rec: {[old.id]: {next: old.next}}}]]); }}>Bỏ qua lần này</button><br /><button type="button" class="btn s cout" onClick=${() => { done([cfgOp({rec: {[old.id]: null}})], 'Đã xóa khoản định kỳ.', [['cfg', {rec: {[old.id]: strip(old)}}]]); }}>Xóa khoản này</button>`}<//>`;
+    ${old && html`<${Tog} t="Tạm dừng" v=${f.off} on=${off => setF({off})} /><br /><button type="button" class="btn s" onClick=${() => { done([cfgOp({rec: {[old.id]: {next: nextOpen(old)}}})], 'Đã bỏ qua lần này.', [['cfg', {rec: {[old.id]: {next: old.next}}}]]); }}>Bỏ qua lần này</button><br /><button type="button" class="btn s cout" onClick=${() => { done([cfgOp({rec: {[old.id]: null}})], 'Đã xóa khoản định kỳ.', [['cfg', {rec: {[old.id]: strip(old)}}]]); }}>Xóa khoản này</button>`}<//>`;
 };
 /* vay nợ: sửa tên, số tiền, ngày hẹn */
 /* The patches that give a debt's entries another name and, if flip, the other direction; interest recorded with them follows. */
@@ -1197,7 +1223,7 @@ X.debt = ({f}) => {
   const d = debt(f.id); if (!d) return html`<${Sheet} t="Khoản vay nợ"><p>Khoản này đã xóa.</p><//>`;
   const lend = d.dir === 'lend', all = D.paid[d.id] || [], wipe = () => { const l = all.flatMap(t => [t, ...interestOf(t)]); done([cfgOp({debts: {[d.id]: null}}), ...l.map(delOp)], 'Đã xóa khoản vay nợ và các lần trả.', [['cfg', {debts: {[d.id]: strip(d)}}], ...l.map(putOp)]); };
   return html`<${Sheet} t=${lend ? `${d.who} nợ mình` : `Mình nợ ${d.who}`} right="Sửa" onRight=${() => editDebt(d)} foot=${d.left > 0 && html`<${Save} t=${lend ? 'Ghi tiền thu về' : 'Ghi tiền đã trả'} on=${() => payDebt(d)} />`}>
-    <div class="zone"><span class="dim">${d.own || d.left ? 'Còn lại hôm nay' : 'Đã trả xong'}</span><${Fig} n=${d.own} /><${Meter} v=${d.got} max=${d.a} /><span>${d.cu ? `${d.left ? `Còn ${curF(d.cl, d.cu)} trên ${curF(d.ca, d.cu)}` : curF(d.ca, d.cu)}` : `Đã trả ${num(d.got)} trên ${vnd(d.a)}`}${d.left && d.due ? `. ${dueText(d.due)}` : ''}${aheadD(d)}</span></div>${d.cu && d.left > 0 && html`<p class="dim" style="font-size:.92rem;padding-top:10px">${`Số tiền Việt tính theo tỷ giá lúc vay.${rateOf(d.cu) ? ` Theo giá Vietcombank ${dm(liveDay('fx'))} là ${vnd(Math.round(d.cl * rateOf(d.cu)))}.` : ''} Khi trả, phần chênh lệch tỷ giá được ghi riêng.`}</p>`}<br />
+    <div class="zone"><span class="dim">${d.own || d.left ? 'Còn lại hôm nay' : 'Đã trả xong'}</span><${Fig} n=${d.own} /><${Meter} v=${d.done} max=${d.a} /><span>${d.cu ? `${d.own ? `Còn ${curF(d.cn, d.cu)} trên ${curF(d.ca, d.cu)}` : curF(d.ca, d.cu)}` : `Đã trả ${num(d.done)} trên ${vnd(d.a)}`}${d.own && d.due ? `. ${dueText(d.due)}` : ''}${aheadD(d)}</span></div>${d.cu && d.left > 0 && html`<p class="dim" style="font-size:.92rem;padding-top:10px">${`Số tiền Việt tính theo tỷ giá lúc vay.${rateOf(d.cu) ? ` Theo giá Vietcombank ${dm(liveDay('fx'))} là ${vnd(Math.round(d.cl * rateOf(d.cu)))}.` : ''} Khi trả, phần chênh lệch tỷ giá được ghi riêng.`}</p>`}<br />
     ${all.length > 0 && html`<${Hd} t="Đã ghi" /><div>${all.map(t => html`<${Row} t=${t} day />`)}</div><br />`}
     <button type="button" class="btn s" onClick=${() => editDebt(d)}><${Ic} n="r-pencil-simple" />Sửa người, số tiền, ngày hẹn</button><br />
     <button type="button" class="btn s" onClick=${() => openTx({k: 'x', m: lend ? 'lend' : 'borrow', who: d.who, w: loanW(d)})}><${Ic} n="b-plus" />${lend ? `Cho ${d.who} vay thêm` : `Vay thêm của ${d.who}`}</button><br />
@@ -1277,7 +1303,7 @@ X.open = ({f}) => {
 /* calendar file: the phone's own calendar does the reminding, also while the app is closed */
 const nextPay = k => { if (!k.pd) return null; const ym = today().slice(0, 7), d = Core.onDay(ym, k.pd); return d >= today() ? d : Core.onDay(addM(ym, 1), k.pd); };
 const calList = () => [...D.rec.filter(r => !r.off).map(r => ({id: 'dk-' + r.id, name: r.n || cat(r.c).n, d: r.next, f: r.f, dd: r.dd, a: r.a})), ...D.cards.filter(k => k.pd).map(k => ({id: 'the-' + k.id, name: `Trả thẻ ${k.n}`, d: nextPay(k), f: 'm', dd: k.pd, a: 0})),
-  ...D.debts.filter(x => x.left && x.due && x.due >= today()).map(x => ({id: 'no-' + x.id, name: x.dir === 'lend' ? `Thu nợ ${x.who}` : `Trả nợ ${x.who}`, d: x.due, f: '', a: x.left}))].sort((a, b) => a.d < b.d ? -1 : 1);
+  ...D.debts.filter(x => x.need && x.due && x.due >= today()).map(x => ({id: 'no-' + x.id, name: x.dir === 'lend' ? `Thu nợ ${x.who}` : `Trả nợ ${x.who}`, d: x.due, f: '', a: x.need}))].sort((a, b) => a.d < b.d ? -1 : 1);
 X.cal = ({f}) => {
   const all = calList(), no = f.no || {}, l = all.filter(x => !no[x.id]), run = async () => { try { await DL.save({filename: `${FILE}-lich-nhac.ics`, data: new Blob([Core.makeIcs(l.map(x => ({...x, a: f.amt ? x.a : 0})), {before: +(f.b || 1)})], {type: 'text/calendar'})}); setF({ok: 1, err: ''}); } catch (e) { setF({err: e?.code === 'declined' ? 'Đã hủy, chưa lưu file' : 'Chưa tạo được file, thử lại'}); } };
   return html`<${Sheet} t="Nhắc bằng lịch" foot=${l.length > 0 && html`<${Save} t=${`Tạo file lịch, ${l.length} khoản`} on=${run} />`}>
@@ -1292,7 +1318,7 @@ const FileRow = () => html`<label class="row" style="position:relative;cursor:po
 const when = ms => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}, ${dm(iso(d))}`; };
 const Fact = ({t, v, c}) => html`<div class="row"><span class="tx"><b>${t}</b></span><span class=${'am ' + (c || '')}>${v}</span></div>`;
 X.rest = ({f}) => {
-  const now = Core.countTx(live()), run = async () => { setF({busy: 1}); const e = await replaceAll(f.docs, 'restore'); if (e) return setF({busy: 0, err: e}); S.sheets = []; S.ym = null; go('home'); say(`Đã khôi phục ${f.n} khoản.`); };
+  const now = Core.countTx(live()), run = async () => { setF({busy: 1}); const e = await replaceAll(f.docs, 'restore'); if (e) return setF({busy: 0, err: e}); if (isObj(f.pref)) { Object.assign(S, {hide: !!f.pref.hide, eye: f.pref.eye || 'all', theme: f.pref.theme || ''}); savePref(); applyTheme(); } S.sheets = []; S.ym = null; go('home'); say(`Đã khôi phục ${f.n} khoản.`); };
   return html`<${Sheet} t="Khôi phục sổ" left="Quay lại" foot=${html`<button type="button" class="btn" disabled=${f.busy} onClick=${run}>${f.busy ? 'Đang khôi phục…' : now ? `Thay ${now} khoản đang có bằng ${f.n} khoản này` : `Khôi phục ${f.n} khoản`}</button>`}>
     <div><${Fact} t="Ngày sao lưu" v=${f.at ? when(Date.parse(f.at)) : 'Không rõ'} /><${Fact} t="Giao dịch" v=${f.n} /><${Fact} t="Ví" v=${f.wallets} /><${Fact} t="Khoản định kỳ" v=${f.rec} /><${Fact} t="Vay nợ" v=${f.debts} />${f.assets > 0 && html`<${Fact} t="Tài sản khác" v=${f.assets} />`}${f.bad > 0 && html`<${Fact} t="Giao dịch không hợp lệ" v=${f.bad} c="cout" />`}</div>
     ${f.bad > 0 && html`<p class="hint">Các khoản không hợp lệ vẫn được giữ lại, không tính vào số dư. Xem ở mục Kiểm tra dữ liệu.</p>`}
@@ -1302,7 +1328,7 @@ X.rest = ({f}) => {
 const WHY = {update: 'Trước khi dùng phiên bản mới', day: 'Bản lưu hằng ngày', restore: 'Trước khi khôi phục', import: 'Trước khi nhập file', broken: 'Sổ bị lỗi, giữ nguyên trạng'};
 X.snaps = ({f}) => {
   useEffect(() => { box.snaps(who()).then(l => setF({l}), () => setF({l: [], no: 1})); }, []);
-  const pick = s => { try { push('rest', {...Core.readBackup(Core.makeBackup(s.docs, VER, new Date(s.at)))}); } catch (e) { setF({err: e.message}); } };
+  const pick = s => { try { push('rest', {...Core.readBackup(Core.makeBackup(s.docs, VER, new Date(s.at))), pref: s.pref}); } catch (e) { setF({err: e.message}); } };
   return html`<${Sheet} t="Bản lưu tự động">${!f.l ? html`<p class="dim">Đang mở…</p>` : f.l.length ? html`<div>${f.l.map(s => html`<button type="button" class="row" disabled=${s.why === 'broken'} onClick=${() => pick(s)}><span class="tx"><b>${when(s.at)}</b><span>${WHY[s.why]}${s.why === 'broken' ? '' : `, ${s.n} khoản`}</span></span>${s.why !== 'broken' && html`<${Ic} n="b-caret-right" />`}</button>`)}</div>` : html`<div class="empty"><b>Chưa có bản lưu nào</b>${f.no ? 'Trình duyệt này không cho lưu bản sao.' : 'App tự lưu mỗi ngày một bản khi có ghi sổ.'}</div>`}
     <p class="dim" style="padding-top:16px;font-size:.92rem">Các bản này nằm cùng máy với sổ. Mất máy hoặc xóa app thì mất theo, nên vẫn cần sao lưu ra file.</p><//>`;
 };

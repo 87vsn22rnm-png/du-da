@@ -42,6 +42,8 @@ const okAmount = a => typeof a === 'number' && Number.isInteger(a) && a > 0 && a
 /* usable = safe to add up */
 const usable = t => isObj(t) && 'eitx'.includes(t.k) && t.k?.length === 1 && typeof t.a === 'number' && Number.isFinite(t.a) && okDate(t.d) && (t.k !== 'x' || t.o === 1 || t.o === -1);
 const eachTx = (docs, f) => { for (const id in docs) if (/^t\d{4}-\d\d$/.test(id)) for (const [k, t] of Object.entries(docs[id]?.tx || {})) if (t) f(t, k, id); };
+/* anything worth keeping: wallets, limits, assets and settings count as much as entries */
+const hasData = docs => !!docs && (Object.keys(docs.cfg || {}).length > 0 || countTx(docs) > 0);
 const countTx = docs => { let n = 0; eachTx(docs, () => n++); return n; };
 const live = m => Object.values(m || {}).filter(Boolean).length;
 
@@ -212,36 +214,66 @@ function card(w, txs, today) {
 }
 
 /* ---------- cash ahead ---------- */
-/* c: {today, n days, start money, txs (all), wallets, rec, debts (with left), cards [what card() gives, with id, n, st, pd]}
+/* What is owed, followed through time. owed: [{d due day, a}] on `today`; moves: [{d, a, due}] adds to it, [{d, a, pay, cash, t}] settles it; extra: paid too much already.
+   On a due day what is still open is taken to be paid in cash, a day that has passed being today. Nothing that happens after a due day can undo that.
+   A payment entered for after the due day is that same money: `back` says how much of it is already counted, `slips` that it comes late. A refund then is money left over, not a payment.
+   Payments settle the oldest first; on one day, adds come before payments and payments before the due. */
+function settle(today, end, owed, moves, extra = 0) {
+  const open = owed.filter(x => x.a > 0).map(x => ({...x})), early = [], pays = [], slips = [], back = new Map(), first = (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0;
+  const fall = ok => { for (const x of open.sort(first)) if (x.a > 0 && ok(x.d)) { pays.push({d: x.d, a: x.a}); early.push({d: x.d, a: x.a}); x.a = 0; } };
+  const take = (l, a, f) => { for (const x of l) { const v = Math.min(a, x.a); if (v > 0) { x.a -= v; a -= v; f?.(x, v); } } return a; };
+  for (const m of moves.filter(m => m.d <= end).sort((a, b) => first(a, b) || !!a.pay - !!b.pay)) {
+    fall(d => d < m.d || d < today); let a = m.a;
+    if (!m.pay) { const v = Math.min(extra, a); extra -= v; if (a > v) { const x = open.find(x => x.d === m.due && x.a > 0); x ? x.a += a - v : open.push({d: m.due, a: a - v}); } continue; }
+    if (m.cash) { a = take(early, a, (x, v) => slips.push({due: x.d, d: m.d, a: v})); if (a < m.a) back.set(m.t, m.a - a); }
+    extra += take(open.sort(first), a);
+  }
+  fall(d => d <= end); return {pays, slips, back, extra};
+}
+/* c: {today, n days, start money, txs (all), wallets, rec, debts, cards [what card() gives, with id, n, st, pd]}
    Only spendable wallets count, for recurring items as for entries. Buying on a card moves no money on that day: it joins the statement it falls in, and the money leaves on that statement's day.
-   skip: recurring items left out because their wallet is hidden, and cards with spending but no statement days. */
+   Debts start from what is owed today. One I owe is paid on its day even when the repayment is entered for later; one owed to me comes in when its collection is entered for, and on its day only for the rest.
+   skip: recurring items left out because their wallet is hidden, and cards with spending but no statement days. slips: money due before the payment entered for it.
+   twins: entries that look like a recurring period without a link to it. Both are counted until the person says they are one. */
 function forecast(c) {
-  const end = addD(c.today, c.n), ev = [], add = (d, a, name, kind) => { if (d <= end) ev.push({d: d < c.today ? c.today : d, late: d < c.today, a, name, kind}); };
-  const cash = new Set(c.wallets.filter(spendable).map(w => w.id)), by = Object.fromEntries(c.wallets.map(w => [w.id, w])), later = c.txs.filter(t => t.d > c.today && t.d <= end), skip = {hidden: 0, cards: []};
-  const bills = Object.fromEntries(c.cards.map(k => [k.id, {k, l: [], pool: k.extra || 0}])), owe = (id, d, a) => { const b = bills[id]; if (!b) return; if (!b.k.st || !b.k.pd) { b.loose = 1; return; } const due = dueOf(b.k, stmtOf(b.k, d)), x = b.l.find(x => x.d === due && !x.was); x ? x.a += a : b.l.push({d: due, a}); };
-  for (const {k, l} of Object.values(bills)) {
-    const late = k.late || 0; if (late) l.push({d: k.lateDue, a: late, was: 1}); if (k.bill > late && k.due) l.push({d: k.due, a: k.bill - late, was: 1});
-    const rest = (k.debt || 0) - (k.bill || 0); if (rest > 0) owe(k.id, k.stmt ? addD(k.stmt, 1) : c.today, rest);
+  const end = addD(c.today, c.n), ev = [], add = (d, a, name, kind) => { if (a && d <= end) ev.push({d: d < c.today ? c.today : d, late: d < c.today, a, name, kind}); };
+  const cash = new Set(c.wallets.filter(spendable).map(w => w.id)), by = Object.fromEntries(c.wallets.map(w => [w.id, w])), later = c.txs.filter(t => t.d > c.today), skip = {hidden: 0, cards: []}, slips = [], twins = [], back = new Map();
+  const bills = Object.fromEntries(c.cards.map(k => [k.id, {k, l: [], owed: []}])), dueDay = (k, d) => dueOf(k, stmtOf(k, d));
+  const charge = (id, d, a) => { const b = bills[id]; if (!b || a <= 0) return; if (!b.k.st || !b.k.pd) b.loose = 1; else b.l.push({d, a, due: dueDay(b.k, d)}); };
+  const keep = (r, name, kind, id) => { for (const [t, v] of r.back) back.set(t, (back.get(t) || 0) + v); for (const x of r.slips) slips.push({...x, name, kind, id}); };
+  for (const d of c.debts) {
+    const mine = d.id == null ? [] : later.filter(t => t.k === 'x' && !t.v && t.b === d.id), pay = d.dir === 'lend' ? 1 : -1, own = d.id == null || d.a == null ? d.left : owedAt(d, c.txs, c.today); if (!d.due) continue;
+    if (d.dir !== 'lend') {
+      /* what is borrowed later is due on the same day; once that day has passed there is no day to count it on */
+      const more = mine.filter(t => t.o !== pay && t.d <= d.due).map(t => ({d: t.d, a: t.a, due: d.due})), r = settle(c.today, end, [{d: d.due, a: own}], [...more, ...mine.filter(t => t.o === pay).map(t => ({d: t.d, a: t.a, pay: 1, cash: cash.has(t.w) || !!bills[t.w], t}))]);
+      for (const x of r.pays) add(x.d, -x.a, d.who, d.dir); keep(r, d.who, d.dir, d.id);
+    } else {
+      const due = d.due < c.today ? c.today : d.due, more = mine.reduce((s, t) => s + (t.o !== pay && t.d <= due ? t.a : 0), 0), got = mine.filter(t => t.o === pay), rest = own + more - got.reduce((s, t) => s + t.a, 0);
+      if (rest > 0) add(d.due, rest, d.who, d.dir); for (const t of got) if (t.d > d.due && t.d <= end) slips.push({due: d.due, d: t.d, a: t.a, name: d.who, kind: 'lend', id: d.id});
+    }
   }
-  for (const t of later) {
-    const a = flow(t, id => cash.has(id)); if (a) add(t.d, a, t.n || 'Khoản đã ghi trước', 'tx');
-    for (const id in bills) { const v = flow(t, w => w === id); if (v < 0) owe(id, t.d, -v); else if (v > 0) bills[id].pool += v; }
-  }
-  /* a period already recorded, or typed in by hand for the same day, is not counted again */
-  const done = new Set(c.txs.map(t => t.r).filter(Boolean)), hand = later.filter(t => !t.r), used = new Set();
+  for (const t of later) if (t.d <= end) for (const id in bills) { const v = flow(t, w => w === id); if (v < 0) charge(id, t.d, -v - (back.get(t) || 0)); else if (v > 0) bills[id].l.push({d: t.d, a: v, pay: 1, cash: t.k === 't' && cash.has(t.w), t}); }
+  /* only an entry that carries the recurring item and its period is that period; the same day, amount, category and wallet is no more than a likeness */
+  const done = new Set(c.txs.map(t => t.r).filter(Boolean)), loose = c.txs.filter(t => !t.r), used = new Set();
   for (const r of c.rec) if (!r.off) {
     const w = by[r.w], onCard = w && w.t === 'credit' && !w.x; if (w && !onCard && !cash.has(w.id)) { skip.hidden++; continue; } if (onCard && !bills[w.id]) continue;
     for (let x = r, i = 0; x.next <= end && i < 400; x = {...x, next: advance(x)}, i++) {
-      if (done.has(`${r.id}:${x.next}`)) continue; const same = hand.find(t => !used.has(t) && t.d === x.next && t.k === r.k && t.a === r.a && t.c === r.c); if (same) { used.add(same); continue; }
-      if (!onCard) add(x.next, r.k === 'i' ? r.a : -r.a, r.n, 'rec'); else if (r.k === 'i') bills[w.id].pool += r.a; else owe(w.id, x.next < c.today ? c.today : x.next, r.a);
+      const key = `${r.id}:${x.next}`; if (done.has(key)) continue;
+      const t = loose.find(t => !used.has(t) && t.d === x.next && t.k === r.k && t.a === r.a && t.c === r.c && t.w === r.w && t.nr !== key); if (t) { used.add(t); twins.push({key, rec: r.id, t: t.id, d: x.next, a: r.a, k: r.k, name: r.n, note: t.n}); }
+      const d = x.next < c.today ? c.today : x.next;
+      if (!onCard) add(x.next, r.k === 'i' ? r.a : -r.a, r.n, 'rec'); else if (r.k === 'i') bills[w.id].l.push({d, a: r.a, pay: 1}); else charge(w.id, d, r.a);
     }
   }
-  for (const d of c.debts) if (d.left > 0 && d.due) add(d.due, d.dir === 'lend' ? d.left : -d.left, d.who, d.dir);
-  for (const b of Object.values(bills)) { if (b.loose) skip.cards.push(b.k.n); let p = b.pool; for (const x of b.l.sort((a, b) => a.d < b.d ? -1 : 1)) { const a = Math.max(0, x.a - p); p = Math.max(0, p - x.a); if (a) add(x.d, -a, b.k.n, 'card'); } }
+  for (const {k, l, owed, ...b} of Object.values(bills)) {
+    const late = k.late || 0, rest = (k.debt || 0) - (k.bill || 0), set = k.st && k.pd; if (b.loose || (!set && rest > 0)) skip.cards.push(k.n);
+    if (late) owed.push({d: k.lateDue, a: late}); if (k.bill > late && k.due) owed.push({d: k.due, a: k.bill - late}); if (set && rest > 0) owed.push({d: dueDay(k, k.stmt ? addD(k.stmt, 1) : c.today), a: rest});
+    const r = settle(c.today, end, owed, l, k.extra || 0); for (const x of r.pays) add(x.d, -x.a, k.n, 'card'); keep(r, k.n, 'card', k.id);
+  }
+  for (const t of later) { const a = flow(t, id => cash.has(id)); add(t.d, a < 0 ? Math.min(0, a + (back.get(t) || 0)) : a, t.n || 'Khoản đã ghi trước', 'tx'); }
   ev.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : b.a - a.a);
   const line = [], daily = c.daily || 0; let v = c.start, j = 0, low = {d: c.today, v}, cin = 0, cout = 0;
   for (let i = 0; i <= c.n; i++) { const d = addD(c.today, i); if (i) v -= daily; for (; j < ev.length && ev[j].d === d; j++) { v += ev[j].a; ev[j].a > 0 ? cin += ev[j].a : cout -= ev[j].a; } line.push(v); if (v < low.v) low = {d, v}; }
-  return {ev, line, end: v, low, cin, cout, day: daily * c.n, skip};
+  return {ev, line, end: v, low, cin, cout, day: daily * c.n, skip, slips: slips.sort((a, b) => a.due < b.due ? -1 : 1), twins};
 }
 /* Everyday spending per day, from up to twelve full weeks ending yesterday, without the dearest and the cheapest week.
    Left out: what a recurring item stands for, as the forecast already has it. null until four full weeks are on record. */
@@ -551,5 +583,5 @@ function negSince(w, txs) {
   let b = w.o || 0, from = b < 0 ? '' : null; for (const d of Object.keys(day).sort()) { const was = b; b += day[d]; if (b >= 0) from = null; else if (was >= 0) from = d; } return from;
 }
 
-return {sides, totals, spendable, flow, ahead, negSince, jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {hasData, settle, sides, totals, spendable, flow, ahead, negSince, jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
