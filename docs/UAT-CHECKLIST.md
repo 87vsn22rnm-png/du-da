@@ -2,6 +2,18 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14** (làm trước, khoảng 10 phút, số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.0. Mở bản chính: vẫn là sổ của anh, không có nhãn.
+- [ ] Ví Tiền mặt 10.000.000. Ghi thu 5.000.000 ngày mai. Tổng quan vẫn 10.000.000, mục "khoản ghi trước" báo 15.000.000.
+- [ ] Giao dịch: khoản đó nằm ở ngày mai, có chữ "dự kiến". Báo cáo: Thu chưa có 5.000.000.
+- [ ] Thêm thẻ tín dụng, bật "Thẻ đang dư tiền", nhập 1.000.000. Đổi tên thẻ: vẫn dư 1.000.000.
+- [ ] Thẻ có ngày sao kê 10, hạn 25. Ghi một khoản mua hai tháng trước: thẻ báo quá hạn với đúng ngày cũ.
+- [ ] Ẩn bớt ví cho tới khi còn một ví: không còn nút chuyển tiền, app không lỗi.
+- [ ] Kế hoạch, Định kỳ, Dự báo dòng tiền: mở "Dự báo này giả định gì".
+- [ ] Bấm con mắt: mọi số tiền thành dấu chấm ở cả bốn tab. Đóng hẳn app, mở lại: vẫn che.
+- [ ] Cài đặt, Con mắt ở Tổng quan che, chọn "Chỉ tổng tài sản": chỉ số lớn nhất bị che.
+- [ ] Cài đặt, Bản lưu tự động: nếu TEST đã có sổ từ trước thì có bản "Trước khi dùng phiên bản mới".
+
 **Cài đặt**
 - [ ] Mở địa chỉ TEST bằng Safari (iPhone) hoặc Chrome (Android), thêm vào màn hình chính. Icon ví có dấu tích, tên Dư Dả.
 - [ ] Mở bằng icon: không còn thanh địa chỉ, tai thỏ và thanh dưới không che nút.

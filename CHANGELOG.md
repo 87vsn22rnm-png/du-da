@@ -1,5 +1,19 @@
 # Các phiên bản
 
+## 2.14.0 (bản TEST, chờ duyệt)
+**Số liệu**
+- Khoản ghi trước cho ngày mai trở đi không còn tính vào số dư, tài sản ròng, báo cáo, hạn mức và hũ của hôm nay. Đến ngày thì tự tính. Tổng quan có mục "Ghi trước" cho biết tiền khả dụng dự kiến từng ngày.
+- Thẻ trả thừa giữ nguyên số dư dương khi sửa tên, hạn mức, ngày sao kê. Số dư ví chỉ đổi khi chính ô số dư được sửa.
+- Thẻ quá hạn giữ đúng hạn gốc khi sang kỳ mới, tách riêng phần quá hạn, phần đến hạn và phần chờ sao kê. Ghi rõ đây là ước tính từ sổ.
+- Dự báo không còn cộng khoản định kỳ của ví ẩn, không tính mua bằng thẻ hai lần, và có phần nêu rõ các giả định.
+
+**Ổn định và riêng tư**
+- Chuyển tiền chỉ mở khi có ít nhất hai ví đang dùng, và luôn chọn sẵn hai ví khác nhau.
+- Con mắt ở Tổng quan che mọi số tiền trong app. Muốn như trước thì vào Cài đặt, chọn "Chỉ tổng tài sản".
+- Lần đầu mở phiên bản mới, app tự giữ một bản sổ trước khi ghi gì vào đó.
+- File khôi phục có số vô lý bị từ chối, sổ đang có giữ nguyên.
+- Bản TEST có nhãn TEST và số phiên bản cạnh tên app.
+
 ## 2.13.0 (1/1/2027)
 - Chuyến đi chọn được một hũ để trừ. Mọi khoản chi của chuyến, kể cả khoản đã ghi, trừ vào hũ đó thay vì theo danh mục.
 

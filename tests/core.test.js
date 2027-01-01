@@ -198,3 +198,57 @@ test('jars: a trip takes its spending from the jar it names', () => {
   const J = {l: {a: {n: 'A', s: 1}, b: {n: 'B', s: 2}, c: {n: 'C', s: 3, to: 'b'}}, v: {'2026-12-01': {a: 100}}, c: {an: 'a'}}, tx = [{k: 'i', c: 'luong', a: 1000, d: '2026-12-01'}, {k: 'e', c: 'an', a: 100, d: '2026-12-02', l: 'Đi'}, {k: 'e', c: 'xe', a: 50, d: '2026-12-02', l: 'Đi'}, {k: 'e', c: 'an', a: 7, d: '2026-12-02'}, {k: 'e', c: 'an', a: 999, d: '2026-11-02', l: 'Đi'}], f = trips => { const r = C.jars(J, tx, {today: '2026-12-15', inMonth: () => true, trips}); return [...r.list.map(j => j.bal), r.free]; };
   A.deepEqual(f(), [893, 0, 50]); A.deepEqual(f({'Đi': 'b'}), [993, -150, 0]); A.deepEqual(f({'Đi': 'c'}), [993, -150, 0]); A.deepEqual(f({'Đi': 'mất'}), [893, 0, 50]); A.deepEqual(f({khác: 'b'}), [893, 0, 50]);
 });
+/* ---------- V2.14: actual and expected, cards over several periods, one scope for the forecast ---------- */
+const V = [{id: 'tm', t: 'cash', o: 10e6}, {id: 'nh', t: 'bank', o: 0}, {id: 'an', t: 'bank', o: 7e6, x: true}, {id: 'the', t: 'credit', o: 0, lim: 50e6, st: 10, pd: 25}], FC = (o, today = '2026-12-15') => C.forecast({today, n: 30, start: 10e6, wallets: V, txs: [], rec: [], debts: [], cards: [{...V[3], n: 'T', ...C.card(V[3], (o.txs || []).filter(t => t.d <= today), today)}], ...o});
+test('DD-214-01 acceptance: 10 million today, 5 million tomorrow', () => {
+  const tx = [{k: 'i', a: 5e6, c: 'luong', w: 'tm', d: '2026-12-16'}], s = C.sides(tx, '2026-12-15'), a = C.ahead(V, tx, '2026-12-15');
+  A.equal(C.balances(V, s.now).tm, 10e6); A.equal(a.start, 10e6); A.deepEqual(a.l.map(x => [x.d, x.v]), [['2026-12-16', 15e6]]); A.equal(FC({txs: tx}).line[0], 10e6); A.equal(FC({txs: tx}).line[1], 15e6);
+});
+test('DD-214-01 edges: today counts, the day after does not; end of month, year and February', () => {
+  for (const d of ['2026-12-15', '2026-11-30', '2026-12-31', '2027-02-28', '2028-02-29']) { const n = C.addD(d, 1), tx = [{k: 'e', a: 1, w: 'tm', d}, {k: 'e', a: 10, w: 'tm', d: n}, {k: 'e', a: 100, w: 'tm', d: C.addD(d, -1)}]; A.equal(C.balances(V, C.sides(tx, d).now).tm, 10e6 - 101); A.equal(C.balances(V, C.sides(tx, n).now).tm, 10e6 - 111); }
+});
+test('DD-214-03 totals: a move, a card payment, loans and assets are neither income nor spending; buying on a card is, once', () => {
+  const tx = [{k: 'e', a: 300, w: 'the', d: '2026-12-01'}, {k: 't', a: 300, w: 'nh', to: 'the', d: '2026-12-02'}, {k: 't', a: 50, w: 'nh', to: 'tm', d: '2026-12-02'}, {k: 'x', o: 1, a: 9, w: 'nh', b: 'd', d: '2026-12-02'}, {k: 'x', o: -1, a: 9, w: 'nh', v: 'g', d: '2026-12-02'}];
+  A.deepEqual(C.totals(tx), {i: 0, e: 300, net: -300}); const b = C.balances(V, tx); A.equal(b.the, 0); A.equal(b.nh + b.tm, 10e6 - 300);
+});
+test('DD-214-03 a thousand random ledgers: everything adds up, never NaN', () => {
+  let z = 7; const R = n => (z = z * 16807 % 2147483647) % n, T = '2026-12-15', pick = l => l[R(l.length)];
+  for (let n = 0; n < 1000; n++) {
+    const tx = Array.from({length: R(40)}, () => { const k = pick(['i', 'e', 'e', 't', 'x']), w = pick(V).id; return {k, a: 1 + R(9e6), w, d: C.addD(T, R(140) - 90), ...(k === 't' ? {to: pick(V.filter(x => x.id !== w)).id} : k === 'x' ? {o: pick([1, -1]), b: 'd'} : {c: 'c'})}; });
+    const {now, later} = C.sides(tx, T), b = C.balances(V, now), s = C.totals(now), loans = now.reduce((v, t) => v + (t.k === 'x' ? t.a * t.o : 0), 0), sum = o => Object.values(o).reduce((x, y) => x + y, 0);
+    A.equal(now.length + later.length, tx.length); A.equal(sum(b), 17e6 + s.net + loans); A.deepEqual(C.balances(V, tx, T), b);
+    const w = C.worth(V, b, 0, 0), a = C.ahead(V, tx, T), k = C.card(V[3], now, T), f = C.forecast({today: T, n: 60, start: w.free, wallets: V, txs: tx, rec: [], debts: [], cards: [{...V[3], n: 'T', ...k}]});
+    A.equal(w.free, a.start); A.ok(k.debt - k.extra === -b.the); A.ok(k.late <= k.bill && k.bill <= k.debt && k.late >= 0); A.equal(f.end, f.line[0] === undefined ? 0 : w.free + f.cin - f.cout); A.equal(f.end, f.line.at(-1));
+    for (const v of [w.net, w.free, a.end, f.end, f.low.v, ...f.line, k.debt, k.bill, k.late]) A.ok(Number.isFinite(v));
+  }
+});
+test('DD-214-04 forecast: wallets in use only; a card purchase leaves on the statement day; a planned payment is not counted twice', () => {
+  const rec = (w, a, next = '2026-12-20') => ({id: w, k: 'e', a, c: 'c', w, f: 'm', next, dd: +next.slice(8), n: w});
+  let f = FC({rec: [rec('tm', 1e6), rec('an', 2e6), rec('the', 3e5)]}); A.equal(f.end, 9e6); A.deepEqual(f.skip, {hidden: 1, cards: []});
+  f = FC({n: 60, rec: [rec('the', 3e5)]}); A.deepEqual(f.ev.map(x => [x.d, x.a]), [['2027-01-25', -3e5]]); A.equal(FC({n: 90, rec: [rec('the', 3e5)]}).ev.length, 2);
+  /* 2 million on the December statement, its payment already planned: once */
+  const buy = {k: 'e', a: 2e6, c: 'c', w: 'the', d: '2026-12-05'}, pay = {k: 't', a: 2e6, w: 'tm', to: 'the', d: '2026-12-20'}; A.equal(FC({txs: [buy]}).end, 8e6); A.equal(FC({txs: [buy, pay]}).end, 8e6); A.equal(FC({txs: [buy, {...pay, a: 5e5}]}).end, 8e6);
+  /* bought after the statement: due a month later, so not within 30 days but within 60 */
+  const late = {k: 'e', a: 4e5, c: 'c', w: 'the', d: '2026-12-12'}; A.equal(FC({txs: [late]}).end, 10e6); A.equal(FC({n: 60, txs: [late]}).end, 9.6e6);
+  /* moves between two wallets in use change nothing; one from a hidden wallet brings money in */
+  A.equal(FC({txs: [{k: 't', a: 5, w: 'tm', to: 'nh', d: '2026-12-20'}]}).end, 10e6); A.equal(FC({txs: [{k: 't', a: 5, w: 'an', to: 'nh', d: '2026-12-20'}]}).end, 10e6 + 5);
+  const bare = {...V[3], st: null, pd: null}; A.deepEqual(C.forecast({today: '2026-12-15', n: 30, start: 1, wallets: [V[0], bare], txs: [], rec: [rec('the', 3e5)], debts: [], cards: [{...bare, n: 'T', ...C.card(bare, [], '2026-12-15')}]}).skip.cards, ['T']);
+});
+test('DD-214-01 a recurring item entered ahead is counted once', () => {
+  const rec = [{id: 'r', k: 'i', a: 5e6, c: 'luong', w: 'tm', f: 'm', next: '2026-12-20', dd: 20, n: 'L'}], t = {k: 'i', a: 5e6, c: 'luong', w: 'tm', d: '2026-12-20'};
+  A.equal(FC({rec}).end, 15e6); A.equal(FC({rec, txs: [t]}).end, 15e6); A.equal(FC({rec, txs: [{...t, r: 'r:2026-12-20'}]}).end, 15e6); A.equal(FC({rec, txs: [{...t, a: 1e6}]}).end, 16e6); A.equal(FC({n: 60, rec, txs: [t]}).end, 20e6);
+});
+test('DD-214-06 card: an unpaid statement stays late with its own day through new periods', () => {
+  const w = V[3], e = (a, d) => ({k: 'e', a, w: 'the', d}), p = (a, d, k = 't') => k === 't' ? {k, a, w: 'nh', to: 'the', d} : {k, a, w: 'the', d}, K = (l, d) => { const c = C.card(w, l, d); return [c.debt, c.bill, c.late, c.lateDue]; }, two = [e(3e6, '2026-11-05'), e(1e6, '2026-12-05')];
+  A.deepEqual(K(two, '2026-11-25'), [3e6, 3e6, 0, null]); A.deepEqual(K(two, '2026-11-26'), [3e6, 3e6, 3e6, '2026-11-25']); A.deepEqual(K(two, '2026-12-15'), [4e6, 4e6, 3e6, '2026-11-25']); A.deepEqual(K(two, '2026-12-26'), [4e6, 4e6, 4e6, '2026-11-25']); A.deepEqual(K(two, '2027-03-01'), [4e6, 4e6, 4e6, '2026-11-25']);
+  A.deepEqual(K([...two, p(1e6, '2026-12-12')], '2026-12-15'), [3e6, 3e6, 2e6, '2026-11-25']); A.deepEqual(K([...two, p(3e6, '2026-12-12')], '2026-12-15'), [1e6, 1e6, 0, null]); A.deepEqual(K([...two, p(3e6, '2026-12-12')], '2026-12-26'), [1e6, 1e6, 1e6, '2026-12-25']);
+  const c = C.card(w, [...two, p(1e6, '2026-12-12'), p(5e5, '2026-12-13', 'i'), e(2e5, '2026-12-14')], '2026-12-15'); A.deepEqual([c.billed, c.pay, c.back, c.bill, c.late, c.prev, c.debt - c.bill, c.due, c.next, c.nextDue], [4e6, 1e6, 5e5, 2.5e6, 1.5e6, 1.5e6, 2e5, '2026-12-25', '2027-01-10', '2027-01-25']);
+  /* a debt typed in when the card was added is never called late for periods before that */
+  const n = {...w, o: -5e6, s: Date.parse('2026-12-28T05:00:00Z')}; A.equal(C.card(n, [], '2026-12-28').late, 0); A.equal(C.card(n, [], '2026-12-28').bill, 0); A.equal(C.card(n, [], '2027-01-26').late, 5e6); A.equal(C.card(n, [], '2027-01-26').lateDue, '2027-01-25');
+  A.deepEqual([C.card({...w, o: 1e6}, [], '2026-12-15').extra, C.card({...w, o: 1e6}, [], '2026-12-15').debt], [1e6, 0]);
+  const f = FC({txs: two}); A.deepEqual(f.ev.map(x => [x.d, x.a, x.late]), [['2026-12-15', -3e6, true], ['2026-12-25', -1e6, false]]);
+});
+test('restore: a number too large to be one is refused', () => {
+  for (const cfg of ['{"wallets":{"a":{"n":"A","t":"cash","o":1e999}}}', '{"rec":{"a":{"a":1e999,"next":"2026-12-01"}}}', '{"debts":{"a":{"dir":"lend","a":1e999}}}', '{"assets":{"a":{"p":1e999}}}']) A.throws(() => C.readBackup(`{"app":"so-thu-chi","schema":2,"docs":{"cfg":${cfg}}}`), /không hợp lệ/);
+  A.equal(C.balances([{id: 'a', o: NaN}], []).a, 0);
+});

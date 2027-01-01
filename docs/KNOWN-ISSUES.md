@@ -41,3 +41,9 @@
 | 37 | Hũ là cách phân bổ, không phải ví. Tổng các hũ có thể khác tổng số dư ví, vì hũ chỉ tính thu chi từ ngày bắt đầu. | Chọn ngày bắt đầu trùng ngày nhận lương |
 | 38 | Một danh mục chỉ thuộc một hũ, trừ khi chuyến đi chọn hũ riêng. | Chuyển giữa các hũ khi cần |
 | 39 | Đổi ví cho nhiều khoản chỉ áp dụng cho thu và chi, không gồm vay nợ, chuyển ví, mua bán tài sản. | Mở từng khoản để sửa |
+| 40 | Kỳ sao kê, số quá hạn của thẻ là ước tính từ các khoản đã ghi, chưa có phí, lãi và ngày ngân hàng ghi sổ. | Khi trả, theo số trên sao kê thật |
+| 41 | Nếu ở bản 2.13 trở về trước đã sửa số dư ví trong lúc có khoản ghi trước, số dư hôm nay ở 2.14 sẽ lệch đúng bằng khoản ghi trước đó. | Mở Sửa ví, nhập lại số dư thật |
+| 42 | Thẻ trả thừa đã bị bản cũ đổi thành nợ thì app không tự sửa lại, vì không biết số nào đúng. | Sửa ví, bật "Thẻ đang dư tiền", nhập số đúng |
+| 43 | Khi che số tiền, ô đang nhập và file xuất ra vẫn là số thật. Ghi chú do người dùng tự gõ có số tiền cũng không được che. | Đóng form khi có người nhìn |
+| 44 | TEST và bản chính tách sổ, cache và IndexedDB, nhưng cùng tên miền nên dùng chung dung lượng trình duyệt. | Tách hẳn cần tên miền khác |
+| 45 | Dự báo dùng mức chi hằng ngày trung bình, trừ dần mỗi ngày kể cả khi người dùng chi bằng thẻ. | Tắt "Tính chi hằng ngày" |

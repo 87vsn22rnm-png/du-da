@@ -28,7 +28,8 @@ const box = {
   getCopy: who => tx('copy', 'readonly', s => wait(s.get(who))),
   /* a safety copy; why: 'day' | 'restore' | 'import' | 'broken' */
   async snap(who, docs, why, n) {
-    await tx('snap', 'readwrite', s => wait(s.put({at: Date.now(), who, why, n, docs})));
+    /* the time is the key: two copies made in one moment must not replace each other */
+    await tx('snap', 'readwrite', async s => { const used = new Set(await wait(s.getAllKeys())); let at = Date.now(); while (used.has(at)) at++; await wait(s.put({at, who, why, n, docs})); });
     const l = await box.snaps(who); if (l.length > KEEP) await tx('snap', 'readwrite', s => Promise.all(l.slice(KEEP).map(x => wait(s.delete(x.at)))));
   },
   snaps: async who => (await tx('snap', 'readonly', s => wait(s.getAll()))).filter(x => x.who === who).sort((a, b) => b.at - a.at),

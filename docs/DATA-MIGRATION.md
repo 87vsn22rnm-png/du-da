@@ -30,6 +30,14 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14
+**Không đổi cấu trúc sổ, không có bước chuyển đổi.** Mở app không ghi lại sổ. Các số khác đi so với 2.13 là do cách tính, không phải do dữ liệu bị sửa.
+
+- Khóa mới `sotc-ver`: phiên bản đã mở sổ gần nhất. Khi khác phiên bản đang chạy, app chụp sổ vào "Bản lưu tự động" với tên "Trước khi dùng phiên bản mới". Khóa chỉ được ghi khi chụp xong.
+- `sotc-xem` có thêm `eye`: `all` (che mọi số tiền) hoặc `net` (chỉ tổng tài sản).
+- Bản 2.13 mở được sổ do 2.14 ghi, không mất khoản nào (test SAFE2).
+- File sao lưu vẫn là `app: "so-thu-chi"`, SCHEMA 2. File cũ vẫn đọc được.
+
 ## V2.13
 Chuyến đi có thêm `j` (hũ). Giao dịch không đổi. Bản cũ hơn bỏ qua `j` và trừ hũ theo danh mục.
 
