@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef, useState} = htmPreact;
-const VER = '2.7.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.8.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -215,7 +215,7 @@ const SRC = {gold: {file: 'data/gold.json', key: 'sotc-gv', read: Core.readGold,
 for (const s of Object.values(SRC)) { s.v = null; s.last = 0; try { s.v = s.read(ls.get(s.key)); } catch {} }
 const liveP = x => x.t === 'gold' ? Core.goldPrice(x, SRC.gold.v) : x.t === 'fx' ? Core.fxPrice(x, SRC.fx.v) : null, liveDay = k => [iso(new Date(SRC[k].v.at)), today()].sort()[0], follows = k => !!D.assets?.some(x => x.t === k && x.m);
 async function getPrice(k, force) {
-  const s = SRC[k]; if (!force && (Date.now() - s.last < 6e5 || !follows(k))) return true; if (s.busy) return s.busy;
+  const s = SRC[k]; if (!force && (Date.now() - s.last < 6e5 || !(follows(k) || (k === 'fx' && (D.debts?.some(d => d.cu && d.left) || D.tx?.slice(0, 50).some(t => t.cu)))))) return true; if (s.busy) return s.busy;
   return s.busy = (async () => {
     let ok = false; try { const r = await fetch(s.file, {cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(15000)}); if (!r.ok) throw 0; const o = await r.json(), v = s.read(o); if (!s.v || v.at >= s.v.at) { s.v = v; ls.set(s.key, o); } s.last = Date.now(); ok = true; } catch {}
     s.busy = null; change(); return ok;
@@ -244,7 +244,7 @@ function derive() {
   D.saved = D.goals.reduce((s, w) => s + (w.x ? 0 : D.bal[w.id]), 0);
   D.bud = {all: c.bud?.all || 0, c: Object.fromEntries(Object.entries(c.bud?.c || {}).filter(([, v]) => v))};
   D.rec = rows(c.rec).sort((a, b) => a.next < b.next ? -1 : 1);
-  D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); return {...d, pay, got, left: Math.max(0, d.a - got)}; });
+  D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); const left = Math.max(0, d.a - got), c = d.cu && left ? pay.every(t => t.cu === d.cu && fxOf(t)) ? r2(d.ca - pay.reduce((s, t) => s + t.ca, 0)) : 0 : 0; return {...d, pay, got, left, cl: c > 0 ? c : d.cu ? r2(left * d.ca / d.a) : 0}; });
   const held = rows(c.assets).map(x => { const g = liveP(x), y = g ? {...x, p0: x.p, d0: x.d, p: g, d: liveDay(x.t), live: 1} : x, z = Core.holding(y, D.trades[x.id] || []); return {...z, v: Core.assetValue(z)}; }); D.assets = held.filter(x => !x.gone); D.gone = held.filter(x => x.gone); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
   D.lab = new Map(); for (const t of D.tx) if (t.l) { const o = D.lab.get(t.l) || D.lab.set(t.l, {n: t.l, l: []}).get(t.l); o.l.push(t); }
   D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => ({...w, ...Core.card(w, D.tx, today())}));
@@ -268,7 +268,7 @@ const before = ym => { const p = addM(ym, -1), all = listOf(p); if (ym !== cur()
 
 /* ---------- transactions ---------- */
 /* r = the recurring item and due day it was recorded for; g = the repayment an interest entry came with */
-const F = ['k', 'a', 'c', 'w', 'to', 'd', 'n', 's', 'b', 'o', 'p', 'r', 'g', 'l', 'h', 'v', 'q', 'u', 'e', 'j']; /* l = label, h = the bill a split entry belongs to; a sold asset: v which, q how much, u unit, e its cost, j the price the app showed for one unit */
+const F = ['k', 'a', 'c', 'w', 'to', 'd', 'n', 's', 'b', 'o', 'p', 'r', 'g', 'l', 'h', 'v', 'q', 'u', 'e', 'j', 'cu', 'ca', 'cr']; /* cu, ca, cr = paid in a foreign currency: which, how much, the rate used; a is always in đồng. l = label, h = the bill a split entry belongs to; a sold asset: v which, q how much, u unit, e its cost, j the price the app showed for one unit */
 /* commit, close the sheet, tell; or keep the sheet open with the reason */
 const done = (ops, msg, undo, close = pop) => { if (!commit(ops)) { top() ? setF({err: L.err}) : say(L.err); return false; } close?.(); if (msg) say(msg, undo); return true; };
 const stale = old => { const t = at(S.demo || live(), [month(old.d), 'tx', old.id]); return !t || F.some(k => (t[k] ?? null) !== (old[k] ?? null)); };
@@ -283,7 +283,14 @@ const SELL = {t: 'Bán tài sản', o: 1, i: 'money-wavy', c: 5}, BUY = {t: 'Mua
 const debt = id => D.debts.find(d => d.id === id);
 const modeOf = t => { const d = debt(t.b), lend = d ? d.dir === 'lend' : t.o < 0; return lend ? (t.o < 0 ? 'lend' : 'collect') : (t.o > 0 ? 'borrow' : 'repay'); };
 const owed = k => D.debts.reduce((s, d) => s + (d.dir === k ? d.left : 0), 0);
-const sameDebt = (dir, who) => who && D.debts.find(d => d.left && d.dir === dir && plain(d.who).trim() === plain(who).trim());
+const sameDebt = (dir, who, cu) => who && D.debts.find(d => d.left && d.dir === dir && (d.cu || '') === (cu || '') && plain(d.who).trim() === plain(who).trim());
+/* money in another currency: the book stays in đồng, the original amount is kept beside it */
+const r2 = v => Math.round(v * 100) / 100, curF = (v, cu) => v.toLocaleString('vi-VN', {maximumFractionDigits: 2}) + '\u00a0' + cu, rateOf = cu => SRC.fx.v?.sell[cu] || 0;
+/* shown only while it still agrees with a, as an older version may have changed a alone */
+const fxOf = t => t.cu && t.ca > 0 && t.cr > 0 && Math.abs(t.a - t.ca * t.cr) <= t.cr * .005 + 1 ? curF(t.ca, t.cu) : '';
+const leftF = d => d.cu ? curF(d.cl, d.cu) : vnd(d.left), amtF = f => f.cu ? `${curF(f.ca, f.cu)} (${vnd(f.a)})` : vnd(f.a), fxNote = who => `Chênh lệch tỷ giá, ${who}`;
+/* a repayment f of debt d: a comes off the debt, over is the rest. A foreign debt comes off at the rate it was lent at, so over is the change in the rate and any interest */
+const payOf = (f, d) => { const ca = d.cu ? Math.min(f.ca, d.cl) : 0, a = !d.cu ? Math.min(f.a, d.left) : f.ca >= d.cl ? d.left : Math.max(1, Math.min(d.left, Math.round(d.left * f.ca / d.cl))); return {a, ca, over: f.a - a, rate: d.cu && f.ca <= d.cl}; };
 const pack = (t, full) => Object.fromEntries(F.filter(k => full || (t[k] != null && t[k] !== '')).map(k => [k, t[k] ?? null]));
 const title = t => {
   if (t.k === 'e' || t.k === 'i') return t.n || cat(t.c).n;
@@ -292,10 +299,10 @@ const title = t => {
   const who = debt(t.b)?.who || t.p || t.n || 'người khác';
   return {lend: `Cho ${who} vay`, collect: `${who} trả nợ`, borrow: `Vay của ${who}`, repay: `Trả nợ ${who}`}[modeOf(t)];
 };
-const under = t => ( t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : t.v ? (t.q ? `${qt(t.q)} ${t.u || ''} · ` : '') + (t.n ? t.n + ' · ' : '') + wName(t.w) : t.k === 'x' ? (t.p && t.n ? t.n + ' · ' : '') + wName(t.w) : (t.n && plain(t.n) !== plain(cat(t.c).n) ? cat(t.c).n + ' · ' : '') + wName(t.w)) + (t.l ? ' · ' + t.l : '');
+const under = t => (fxOf(t) ? fxOf(t) + ' · ' : '') + (t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : t.v ? (t.q ? `${qt(t.q)} ${t.u || ''} · ` : '') + (t.n ? t.n + ' · ' : '') + wName(t.w) : t.k === 'x' ? (t.p && t.n ? t.n + ' · ' : '') + wName(t.w) : (t.n && plain(t.n) !== plain(cat(t.c).n) ? cat(t.c).n + ' · ' : '') + wName(t.w)) + (t.l ? ' · ' + t.l : '');
 const openTx = (f = {}) => { const k = f.k || 'e'; push('tx', {k, a: 0, c: '', w: k === 'x' ? loanW(debt(f.b)) : lastW(k), to: '', d: '', n: '', m: 'lend', b: '', who: '', due: '', ...f}); };
 /* loan entries saved by the first version keep the person's name in n; newer ones have it in p and a real note in n */
-const editTx = t => t.v ? push('trade', {id: t.v, o: t.o, old: t, q: t.q ? qt(t.q) : '', a: t.a, p: Math.round(t.a / (t.q || 1)), by: 'a', w: t.w, d: t.d, n: t.n || ''}) : push('tx', {...t, n: t.k === 'x' && !t.p ? '' : t.n || '', p: t.k === 'x' ? t.p || t.n : null, m: t.k === 'x' ? modeOf(t) : null, old: t});
+const editTx = t => t.v ? push('trade', {id: t.v, o: t.o, old: t, q: t.q ? qt(t.q) : '', a: t.a, p: Math.round(t.a / (t.q || 1)), by: 'a', w: t.w, d: t.d, n: t.n || ''}) : push('tx', {...t, n: t.k === 'x' && !t.p ? '' : t.n || '', p: t.k === 'x' ? t.p || t.n : null, m: t.k === 'x' ? modeOf(t) : null, ...(fxOf(t) ? {crm: 1} : {cu: '', ca: 0, cr: 0}), old: t});
 const delOp = t => [month(t.d), {tx: {[t.id]: null}}], putOp = t => [month(t.d), {tx: {[t.id]: pack(t, true)}}];
 const interestOf = t => D.tx.filter(x => x.g === t.id);
 /* one spelling for a label, however it is typed */
@@ -306,27 +313,30 @@ function saveTx() {
   if (f.k === 'x' && !f.old) return saveLoan(f);
   if ((f.k === 'e' || f.k === 'i') && (!f.c || cat(f.c).k !== f.k)) return bad('Chọn một danh mục bên dưới');
   if (f.k === 't' && (!f.w || !f.to || f.w === f.to)) return bad('Chọn hai ví khác nhau');
-  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, g: old?.g || null, l: (f.k === 'e' || f.k === 'i') && sameLab(f.l) || null, h: old?.h || null, id: old?.id || uid()};
+  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, g: old?.g || null, l: (f.k === 'e' || f.k === 'i') && sameLab(f.l) || null, h: old?.h || null, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {}), id: old?.id || uid()};
   const parts = (f.k === 'e' || f.k === 'i') && f.parts || [], cut = parts.length && Core.splitRest(f.a, f.c, parts);
-  if (cut) { if (cut.err) return bad(cut.err); t.a = cut.rest; t.h ||= uid(); }
+  if (cut) { if (cut.err) return bad(cut.err); t.a = cut.rest; t.h ||= uid(); if (f.cu) t.ca = r2(f.ca - parts.reduce((s, x) => s + r2(x.a / f.cr), 0)); }
   if (old && stale(old)) return bad('Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.');
   const ops = [], undo = [], d = f.k === 'x' && debt(f.b);
+  if (d?.cu && (t.ca !== old.ca || t.a !== old.a)) { if (LM[f.m].pay) return bad('Muốn đổi số tiền thì xóa lần trả này rồi ghi lại'); if (d.got) return bad('Đã có lần trả. Xóa các lần trả trước.'); }
   if (d && LM[f.m].pay && t.a > d.left + old.a) return bad(`Nhiều hơn số còn nợ, ${vnd(d.left + old.a)}`);
-  if (d && !LM[f.m].pay && t.a !== old.a) { /* the loan's total follows the entry it came from */
+  if (d && !LM[f.m].pay && (t.a !== old.a || (d.cu && t.ca !== old.ca))) { /* the loan's total follows the entry it came from */
     const a = d.a + t.a - old.a; if (a < d.got) return bad(`Khoản này đã trả ${vnd(d.got)} rồi`);
-    ops.push(['cfg', {debts: {[d.id]: {a}}}]); undo.push(['cfg', {debts: {[d.id]: {a: d.a}}}]);
+    const cf = d.cu ? [{ca: r2(d.ca + t.ca - old.ca)}, {ca: d.ca}] : []; ops.push(['cfg', {debts: {[d.id]: {a, ...cf[0]}}}]); undo.push(['cfg', {debts: {[d.id]: {a: d.a, ...cf[1]}}}]);
   }
+  /* what was recorded with a foreign repayment stays in its wallet and day */
+  if (d?.cu) for (const x of interestOf(old)) if (x.w !== t.w || x.d !== t.d) { const y = {...x, w: t.w, d: t.d}, far = month(x.d) !== month(y.d); ops.push(...(far ? [delOp(x)] : []), putOp(y)); undo.push(...(far ? [delOp(y)] : []), putOp(x)); }
   if (old && month(old.d) !== month(t.d)) { ops.push([month(old.d), {tx: {[t.id]: null}}]); undo.push([month(t.d), {tx: {[t.id]: null}}]); }
   const r = f.rec && D.rec.find(r => r.id === f.rec);
   if (f.rec) { const key = `${f.rec}:${f.recDue}`; if (!r || r.next !== f.recDue || D.tx.some(x => x.r === key)) return bad('Kỳ này đã được ghi rồi, không ghi lần nữa.'); t.r = key; }
   ops.push([month(t.d), {tx: {[t.id]: pack(t, !!old)}}]);
   undo.push(old ? [month(old.d), {tx: {[t.id]: pack(old, true)}}] : [month(t.d), {tx: {[t.id]: null}}]);
-  parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, r: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
+  parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, ...(f.cu ? {ca: r2(x.a / f.cr)} : {}), r: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
   if (r) { ops.push(['cfg', {rec: {[r.id]: {next: advance(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
   if (!done(ops)) return;
-  if (parts.length) return say(`${old ? 'Đã tách' : 'Đã ghi'} ${vnd(f.a)} vào ${parts.length + 1} mục.`, undo);
+  if (parts.length) return say(`${old ? 'Đã tách' : 'Đã ghi'} ${amtF(f)} vào ${parts.length + 1} mục.`, undo);
   const lim = t.k === 'e' && periodOf(t.d) === cur() && D.bud.c[t.c];
-  let msg = old ? 'Đã sửa.' : `Đã ghi ${vnd(t.a)}${lim ? '' : ', ' + title(t)}.`;
+  let msg = old ? 'Đã sửa.' : `Đã ghi ${amtF(f)}${lim ? '' : ', ' + title(t)}.`;
   if (lim) { const left = lim - (byCat(listOf(cur()), 'e').find(x => x[0] === t.c)?.[1] || 0); msg += left >= 0 ? ` ${cat(t.c).n} còn ${vnd(left)} trong hạn mức.` : ` ${cat(t.c).n} đã vượt hạn mức ${vnd(-left)}.`; }
   say(msg, undo);
 }
@@ -337,18 +347,18 @@ function saveLoan(f) {
   let msg;
   if (M.pay) {
     const d = debt(f.b); if (!d || !d.left || d.dir !== M.dir) return bad(lend ? 'Chọn người trả bên dưới' : 'Chọn người cần trả bên dưới');
-    const a = Math.min(f.a, d.left), over = f.a - a, left = d.left - a;
-    const g = put({k: 'x', a, w: f.w, n, b: d.id, o: M.o, p: d.who});
-    if (over) put(lend ? {k: 'i', g, a: over, c: 'lai', w: f.w, n: `Lãi từ ${d.who}`} : {k: 'e', g, a: over, c: 'laivay', w: f.w, n: `Lãi trả ${d.who}`});
-    msg = `${lend ? `Đã ghi ${d.who} trả` : `Đã ghi trả ${d.who}`} ${vnd(f.a)}. ${left ? `Còn nợ ${vnd(left)}.` : 'Đã hết nợ.'}`;
+    const {a, ca, over, rate} = payOf(f, d), left = d.left - a, gain = lend === over > 0;
+    const g = put({k: 'x', a, w: f.w, n, b: d.id, o: M.o, p: d.who, ...(d.cu ? {cu: d.cu, ca, cr: a / ca} : f.cu ? {cu: f.cu, ca: r2(a / f.cr), cr: f.cr} : {})});
+    if (over) put({k: gain ? 'i' : 'e', g, a: Math.abs(over), c: gain ? 'lai' : lend ? 'khac' : 'laivay', w: f.w, n: rate || gain !== lend ? fxNote(d.who) : lend ? `Lãi từ ${d.who}` : `Lãi trả ${d.who}`});
+    msg = `${lend ? `Đã ghi ${d.who} trả` : `Đã ghi trả ${d.who}`} ${amtF(f)}. ${left ? `Còn nợ ${d.cu ? curF(r2(d.cl - ca), d.cu) : vnd(left)}.` : 'Đã hết nợ.'}`;
   } else {
     const who = f.who.trim(); if (!who) return bad(lend ? 'Ghi tên người vay' : 'Ghi tên người cho vay');
-    const old = !f.sep && sameDebt(M.dir, who), id = old ? old.id : uid();
-    ops.push(cfgOp({debts: {[id]: old ? {a: old.a + f.a, due: f.due || old.due || null} : {dir: M.dir, who, a: f.a, d: on, due: f.due || null, s: Date.now()}}}));
-    undo.push(['cfg', {debts: {[id]: old ? {a: old.a, due: old.due || null} : null}}]);
-    if (f.w) put({k: 'x', a: f.a, w: f.w, n, b: id, o: M.o, p: old ? old.who : who});
+    const old = !f.sep && sameDebt(M.dir, who, f.cu), id = old ? old.id : uid(), cf = f.cu ? old ? [{ca: r2(old.ca + f.ca)}, {ca: old.ca}] : [{cu: f.cu, ca: f.ca}] : [];
+    ops.push(cfgOp({debts: {[id]: old ? {a: old.a + f.a, due: f.due || old.due || null, ...cf[0]} : {dir: M.dir, who, a: f.a, d: on, due: f.due || null, s: Date.now(), ...cf[0]}}}));
+    undo.push(['cfg', {debts: {[id]: old ? {a: old.a, due: old.due || null, ...cf[1]} : null}}]);
+    if (f.w) put({k: 'x', a: f.a, w: f.w, n, b: id, o: M.o, p: old ? old.who : who, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {})});
     const name = old ? old.who : who;
-    msg = `${lend ? `Đã ghi cho ${name} vay` : `Đã ghi vay của ${name}`} ${vnd(f.a)}.${old ? ` Tổng còn nợ ${vnd(old.left + f.a)}.` : ''}`;
+    msg = `${lend ? `Đã ghi cho ${name} vay` : `Đã ghi vay của ${name}`} ${amtF(f)}.${old ? ` Tổng còn nợ ${f.cu ? curF(r2(old.cl + f.ca), f.cu) : vnd(old.left + f.a)}.` : ''}`;
   }
   done(ops, msg, undo);
 }
@@ -359,8 +369,8 @@ function dropTx() {
   /* interest written with a repayment goes with it */
   const all = [t, ...interestOf(t)], ops = all.map(delOp), undo = all.map(putOp);
   if (d) {
-    const a = d.a - t.a; if (d.got && a < d.got) return setF({err: 'Đã có lần trả. Xóa các lần trả trước.'});
-    undo.unshift(['cfg', {debts: {[d.id]: a > 0 ? {a: d.a} : strip(d)}}]); ops.push(['cfg', {debts: {[d.id]: a > 0 ? {a} : null}}]);
+    const a = d.a - t.a; if (d.got && (a < d.got || d.cu)) return setF({err: 'Đã có lần trả. Xóa các lần trả trước.'});
+    undo.unshift(['cfg', {debts: {[d.id]: a > 0 ? {a: d.a, ...(d.cu ? {ca: d.ca} : {})} : strip(d)}}]); ops.push(['cfg', {debts: {[d.id]: a > 0 ? {a, ...(d.cu ? {ca: r2(d.ca - (t.ca || 0))} : {})} : null}}]);
   }
   /* the period a recurring item was recorded for is open again, if it is the latest one */
   const [rid, on] = (t.r || '').split(':'), r = D.rec.find(r => r.id === rid);
@@ -377,26 +387,30 @@ const calc = q => {
   for (let i = 1; i < n.length; i += 2) { const o = n[i], b = +n[i + 1]; if (o === '*') sum.push(sum.pop() * b); else if (o === '/') { if (!b) return null; sum.push(sum.pop() / b); } else sum.push(o === '+' ? b : -b); }
   return sum.reduce((a, b) => a + b, 0);
 };
-const typed = f => f.q ?? (f.a ? String(f.a) : '');
+const typed = f => f.q ?? (f.cu ? f.ca ? String(f.ca) : '' : f.a ? String(f.a) : '');
 const isSum = q => /\d[-+*/]/.test(q);
 const showSum = q => { const t = q.replace(/\d+(\.\d*)?/g, m => { const [i, d] = m.split('.'); return nf(+i) + (d == null ? '' : ',' + d); }).replace(/[-+*/]/g, o => ` ${{'+': '+', '-': '−', '*': '×', '/': '÷'}[o]} `).trim(); return t.length > 34 ? '…' + t.slice(-33) : t; };
-const badSum = f => { const r = calc(typed(f)); return r === null ? 'Không chia được cho 0' : r < 0 ? 'Kết quả đang âm, sửa lại phép tính' : Math.round(r) < 1 ? 'Nhập số tiền trước' : Math.round(r) > MAX ? 'Số này lớn quá' : ''; };
+const badSum = f => { const r = calc(typed(f)); return r === null ? 'Không chia được cho 0' : r < 0 ? 'Kết quả đang âm, sửa lại phép tính' : f.cu ? r2(r) <= 0 ? 'Nhập số tiền trước' : !f.cr ? `Nhập tỷ giá ${f.cu} trước` : f.a < 1 ? 'Số này nhỏ quá' : f.a > MAX ? 'Số này lớn quá' : '' : Math.round(r) < 1 ? 'Nhập số tiền trước' : Math.round(r) > MAX ? 'Số này lớn quá' : ''; };
 const press = k => {
   const f = top()?.f; if (!f) return;
   let q = typed(f), eq = 0; const last = q.split(/[-+*/]/).pop();
   if (k === 'C') q = '';
   else if (k === '<') q = q.slice(0, -1);
-  else if (k === '=') { const r = calc(q); if (!isSum(q)) return; if (r === null || r < 0) return setF({err: badSum(f)}); q = String(Math.round(r)); if (q === '0') q = ''; eq = 1; }
+  else if (k === '=') { const r = calc(q); if (!isSum(q)) return; if (r === null || r < 0) return setF({err: badSum(f)}); q = String(f.cu ? r2(r) : Math.round(r)); if (q === '0') q = ''; eq = 1; }
   else if (/[-+*/]/.test(k)) { if (!q) return; q = q.replace(/[-+*/.]+$/, '') + k; }
   else if (k === '.') { if (last.includes('.')) return; q += last ? '.' : '0.'; }
   else if ((f.eq || f.auto) && k !== '000') q = k; /* a digit after = starts a new number; 000 still turns 75 into 75.000 */
   else if (last === '' || last === '0') { if (k === '000') return; q = q.slice(0, q.length - last.length) + k; }
-  else if (last.includes('.') ? last.split('.')[1].length + k.length > 4 : last.length + k.length > 12) return;
+  else if (last.includes('.') ? last.split('.')[1].length + k.length > (f.cu && !isSum(q) ? 2 : 4) : last.length + k.length > 12) return;
   else q += k;
   if (q.length > 60) return;
   if (q === '0') q = '';
-  setF({q, eq, auto: 0, a: Math.round(calc(q) ?? 0)});
+  const v = calc(q) ?? 0, ca = f.cu ? Math.max(0, r2(v)) : 0; setF({q, eq, auto: 0, a: Math.round(f.cu ? ca * f.cr : v), ...(f.cu ? {ca} : {})});
 };
+const setCu = cu => { const f = top().f, q = f.auto || f.nq ? '' : typed(f), v = calc(q) ?? 0, ca = cu ? Math.max(0, r2(v)) : 0, cr = cu ? rateOf(cu) : 0; setF({cu, ca, cr, crm: 0, q, a: Math.round(cu ? ca * cr : v), auto: 0, nq: 0, parts: null, err: ''}); if (cu) newRate(); };
+/* the newest rate for the amount being typed, unless a rate was set by hand */
+const newRate = async () => { if (Date.now() - SRC.fx.last > 6e5) await getPrice('fx', 1); const s = top(), f = s?.f, cr = s?.t === 'tx' && f.cu && !f.crm && rateOf(f.cu); if (cr && cr !== f.cr) setF({cr, a: Math.round((f.ca || 0) * cr)}); };
+const curs = () => { const l = [...new Set([...D.tx.slice(0, 300).map(t => t.cu).filter(c => c && Core.FX[c]), ...Object.keys(Core.FX)])]; return [['', 'VND · Đồng Việt Nam'], ...l.map(c => [c, `${c} · ${Core.FX[c]}`])]; };
 /* cfg edits start from the built-in wallets the first time, so they are saved with the change */
 const cfgOp = p => ['cfg', {started: true, ...(p.wallets && !D.cfg.wallets ? merge({wallets: DEF_W}, p) : p)}];
 
@@ -597,7 +611,7 @@ function Recs() {
 }
 function Debts() {
   const paid = D.debts.filter(d => !d.left);
-  const one = d => html`<${Bar} i="handshake" c=${d.dir === 'lend' ? 0 : 1} n=${d.who} a=${d.left ? `Còn ${num(d.left)}` : 'Đã xong'} v=${d.got} max=${d.a} sub=${`Đã trả ${num(d.got)} trên ${num(d.a)}${d.left && d.due ? `. ${dueText(d.due)}` : ''}`} on=${() => push('debt', {id: d.id})} />`;
+  const one = d => html`<${Bar} i="handshake" c=${d.dir === 'lend' ? 0 : 1} n=${d.who} a=${d.left ? `Còn ${d.cu ? curF(d.cl, d.cu) : num(d.left)}` : 'Đã xong'} v=${d.got} max=${d.a} sub=${`${d.cu ? `${d.left ? `Bằng ${vnd(d.left)} lúc vay` : curF(d.ca, d.cu)}` : `Đã trả ${num(d.got)} trên ${num(d.a)}`}${d.left && d.due ? `. ${dueText(d.due)}` : ''}`} on=${() => push('debt', {id: d.id})} />`;
   return html`<section class="sec"><${Loans} /></section>
   ${!D.debts.length && html`<section class="sec"><div class="empty"><b>Chưa có khoản vay nào</b>Cho ai mượn tiền hoặc đi vay thì ghi ở đây, trả bớt lần nào ghi lần đó. Tiền vay, trả không tính vào thu, chi.</div></section>`}
   ${['lend', 'borrow'].map(k => owers(k).length > 0 && html`<section class="sec"><${Hd} t=${k === 'lend' ? 'Người ta nợ mình' : 'Mình nợ người ta'} />${owers(k).map(one)}</section>`)}
@@ -618,13 +632,16 @@ const PAD = ['1', '2', '3', '/', '<', '4', '5', '6', '*', '=', '7', '8', '9', '-
 const keyOf = e => /^\d$/.test(e.key) ? e.key : {'+': '+', '-': '-', '*': '*', x: '*', X: '*', '/': '/', ':': '/', ',': '.', '.': '.', '=': '=', Backspace: '<', Delete: 'C'}[e.key];
 /* an amount the app filled in (what someone still owes) may be replaced; one typed by hand may not */
 const fill = (f, a) => !typed(f) || f.auto ? {a: a || 0, q: undefined, eq: 0, auto: a ? 1 : 0} : {};
+/* what choosing debt d (or none) puts in the amount; a foreign debt is repaid in its own currency */
+const takes = (f, d) => { const was = f.k === 'x' && debt(f.b)?.cu; if (d?.cu) { if (was === d.cu && typed(f) && !f.auto) return {}; const cr = rateOf(d.cu); return {cu: d.cu, cr, crm: 0, ca: d.cl, a: Math.round(d.cl * cr), q: undefined, eq: 0, auto: 1}; } return was ? {cu: '', ca: 0, cr: 0, crm: 0, ...fill({auto: 1}, d?.left)} : f.cu ? {} : fill(f, d?.left); };
 const owers = dir => D.debts.filter(d => d.left && d.dir === dir);
-const pickMode = m => { const f = top().f, l = LM[m].pay ? owers(LM[m].dir) : [], d = l.length === 1 ? l[0] : null; setF({m, b: d?.id || '', sep: 0, ...(d ? {w: loanW(d)} : {}), ...fill(f, d?.left)}); };
+const pickMode = m => { const f = top().f, l = LM[m].pay ? owers(LM[m].dir) : [], d = l.length === 1 ? l[0] : null; setF({m, b: d?.id || '', sep: 0, ...(d ? {w: loanW(d)} : {}), ...takes(f, d)}); if (d?.cu) newRate(); };
 const people = like => { const m = new Map(), q = plain(like).trim(); for (const d of [...D.debts].reverse()) { const k = plain(d.who).trim(); if (!m.has(k) && k !== q && k.includes(q)) m.set(k, d.who); } return [...m.values()].slice(0, 8); };
 /* Typing "cà phê 35k" fills the amount, category, day and wallet. What was set by hand is never changed: qc, qd, qw hold what this filled in. */
 const quick = n => {
   const f = top().f; if (f.old || f.rec || (f.k !== 'e' && f.k !== 'i')) return setF({n});
-  const q = Core.readQuick(n, {cats: Object.values(D.cats), wallets: D.wal, txs: D.tx, today: today(), k: f.k}), o = {n, many: q.many && !typed(f)};
+  const q = Core.readQuick(n, {cats: Object.values(D.cats), wallets: D.wal, txs: D.tx, today: today(), k: f.k}), o = {n, many: !f.cu && q.many && !typed(f)};
+  if (f.cu) delete q.a;
   if (q.a) Object.assign(o, fill(f, q.a), {nq: !typed(f) || f.auto ? 1 : 0}); else if (f.nq) Object.assign(o, fill(f, 0), {nq: 0});
   const free = !f.c || f.c === f.qc; if (free) { if (q.c) Object.assign(o, {c: q.c, qc: q.c}, q.k !== f.k ? {k: q.k, w: f.w === lastW(f.k) ? lastW(q.k) : f.w} : {}); else if (f.qc) Object.assign(o, {c: '', qc: ''}); }
   if (q.d && (!f.d || f.d === f.qd)) { const d = q.d === today() ? '' : q.d; Object.assign(o, {d, qd: d}); } else if (!q.d && f.qd && f.d === f.qd) Object.assign(o, {d: '', qd: ''});
@@ -633,10 +650,11 @@ const quick = n => {
 /* leaving the field: what was read moves out of the note */
 const quickEnd = () => { const f = top()?.f; if (!f) return; const o = {kb: 0}; if (!f.old && !f.rec && (f.k === 'e' || f.k === 'i') && (f.nq || f.qd)) { const q = Core.readQuick(f.n, {cats: [], wallets: [], txs: [], today: today(), k: f.k}); if (!f.nq === !q.a) Object.assign(o, {n: q.n, nq: 0, qd: ''}); } setF(o); };
 X.tx = ({f}) => {
+  useEffect(() => { if (f.cu) newRate(); }, []);
   useEffect(() => { const kd = e => { if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input,select')) return; const k = keyOf(e); if (k) { e.preventDefault(); press(k); } else if (e.key === 'Enter' && !e.target.matches?.('button')) saveTx(); }; addEventListener('keydown', kd); return () => removeEventListener('keydown', kd); }, []);
-  const io = f.k === 'e' || f.k === 'i', M = f.k === 'x' && LM[f.m], q = typed(f), sum = isSum(q), s = sg(f.a), of = !q && !f.old && io ? often(f.k) : [], many = D.wal.filter(w => !w.x).length > 1;
+  const io = f.k === 'e' || f.k === 'i', M = f.k === 'x' && LM[f.m], q = typed(f), sum = isSum(q), s = f.cu ? q && !sum ? showSum(q) : curF(f.ca || 0, '').trim() : sg(f.a), unit = f.cu || 'đ', fixed = M && (M.pay ? debt(f.b)?.cu : f.old), of = !f.cu && !q && !f.old && io ? often(f.k) : [], many = D.wal.filter(w => !w.x).length > 1;
   const kind = k => {
-    const clear = f.auto && f.k === 'x' ? fill(f, 0) : {};
+    const clear = f.cu && (k === 't' || (f.k === 'x' && debt(f.b)?.cu)) ? {cu: '', ca: 0, cr: 0, crm: 0, q: undefined, a: 0, auto: 0} : f.auto && f.k === 'x' ? fill(f, 0) : {};
     if (k === 't') { const c = D.wal.filter(w => !w.x); setF({k, ...clear, w: c.find(w => w.t === 'bank')?.id || c[0].id, to: c.find(w => w.t === 'cash')?.id || c[1].id}); }
     else if (k === 'x') setF({k, c: '', m: 'lend', b: '', sep: 0, who: f.who || '', due: f.due || '', w: loanW()});
     else setF({k, ...clear, c: '', parts: null, w: wal(f.w)?.t === 'saving' || !f.w ? lastW(k) : f.w});
@@ -644,17 +662,27 @@ X.tx = ({f}) => {
   const typing = {onFocus: () => setF({kb: 1}), onBlur: () => setF({kb: 0}), onKeyDown: e => e.key === 'Enter' && e.target.blur()};
   const wc = (key, all, none, lead) => html`<label class="chip">${lead && html`<em>${lead}</em>`}<${Ic} n=${'i-' + (wal(f[key]) ? wIcon(wal(f[key]))[1] : 'wallet')} /><span>${wName(f[key])}</span><${Ic} n="b-caret-down" c="cd" /><select id=${'tx-' + key} aria-label=${lead ? `${lead} ví` : M ? (M.o < 0 ? 'Lấy từ ví' : 'Tiền vào ví') : 'Ví'} value=${f[key]} onChange=${e => setF({[key]: e.target.value})}>${none && html`<option value="" selected=${!f[key]}>Không tính vào ví</option>`}${D.wal.filter(w => (!w.x || w.id === f[key]) && (all || w.t !== 'saving' || w.id === f[key])).map(w => html`<option value=${w.id} selected=${w.id === f[key]}>${w.n} (${vnd(D.bal[w.id])})</option>`)}</select></label>`;
   const dc = html`<label class="chip"><${Ic} n="r-calendar-blank" /><span>${f.d ? (Math.abs(days(f.d, today())) < 2 ? dLabel(f.d) : `${['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][toD(f.d).getDay()]}, ${dm(f.d)}`) : 'Hôm nay'}</span><${Ic} n="b-caret-down" c="cd" /><input id="tx-d" type="date" aria-label="Ngày" value=${f.d || today()} onChange=${e => setF({d: e.target.value === today() && !f.old ? '' : e.target.value || f.d})} /></label>`;
-  const note = html`<input id="tx-n" class="note" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder=${io && !f.old && !f.rec ? 'Gõ nhanh: cà phê 35k' : 'Ghi chú, không bắt buộc'} aria-label="Ghi chú" value=${f.n} onInput=${e => quick(e.target.value)} ...${typing} onBlur=${quickEnd} />`;
+  const note = html`<input id="tx-n" class="note" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder=${io && !f.old && !f.rec && !f.cu ? 'Gõ nhanh: cà phê 35k' : 'Ghi chú, không bắt buộc'} aria-label="Ghi chú" value=${f.n} onInput=${e => quick(e.target.value)} ...${typing} onBlur=${quickEnd} />`;
   return html`<div class="shh"><button type="button" onClick=${pop}>Hủy</button>
     ${f.old && M ? html`<h2>${M.t}</h2>` : html`<${Seg} label="Loại" v=${f.k} on=${kind} opts=${[['e', 'Chi'], ['i', 'Thu'], ...(many || f.k === 't' ? [['t', 'Chuyển ví']] : []), ...(f.old ? [] : [['x', 'Vay nợ']])]} />`}
     ${f.old ? html`<button type="button" class="ib" aria-label="Xóa khoản này" onClick=${dropTx}><${Ic} n="r-trash" /></button>` : html`<span></span>`}</div>
-  <div class="amt"><output class=${q ? '' : 'z'} style=${fit(s + ' đ', 3, 132)} aria-label="Số tiền">${s} <small>đ</small></output>
+  <div class="amt"><output class=${q ? '' : 'z'} style=${fit(s + ' ' + unit, 3, f.k === 't' ? 132 : 190)} aria-label="Số tiền">${s} <small>${unit}</small></output>
+    ${f.k !== 't' && (fixed ? '' : html`<label class="cur"><span>${f.cu || 'VND'}</span><${Ic} n="b-caret-down" /><select id="tx-cu" aria-label="Đơn vị tiền" value=${f.cu || ''} onChange=${e => setCu(e.target.value)}>${curs().map(([k, n]) => html`<option value=${k} selected=${k === (f.cu || '')}>${n}</option>`)}</select></label>`)}
     ${q && html`<button type="button" class="ib clr" aria-label="Xóa hết số" onClick=${() => press('C')}><${Ic} n="b-x" /></button>`}
-    <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.a ? words(f.a) : f.many ? 'Thấy nhiều số tiền, bấm số cần ghi' : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({a: t.a, q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${brief(t.a)}</button>`)}</div>` : 'Bấm số bên dưới'}</div></div>
-  <div class="bd">${f.k === 't' ? html`<div class="mv">${wc('w', 1, 0, 'Từ')}${wc('to', 1, 0, 'Sang')}<button type="button" class="swap" aria-label="Đổi chiều chuyển" onClick=${() => setF({w: f.to, to: f.w})}><${Ic} n="b-arrows-down-up" /></button></div><div class="det" style="grid-template-columns:1fr">${dc}</div>${note}`
+    <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.cu ? f.ca && f.cr ? `Bằng ${vnd(f.a)}` : f.cr ? `Nhập số tiền ${f.cu}` : 'Chưa có tỷ giá' : f.a ? words(f.a) : f.many ? 'Thấy nhiều số tiền, bấm số cần ghi' : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({a: t.a, q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${brief(t.a)}</button>`)}</div>` : 'Bấm số bên dưới'}</div></div>
+  <div class="bd">${f.cu && html`<button type="button" class="chip rt" onClick=${() => push('rate', {cu: f.cu, ca: f.ca, r: f.cr ? qt(f.cr) : '', p: f.cr, a: f.a, old: !!f.old})}><span>${f.cr ? `1 ${f.cu} = ${qt(r2(f.cr))} đ` : `Nhập tỷ giá 1 ${f.cu}`}</span><small>${!f.cr ? '' : f.cr === rateOf(f.cu) ? `VCB bán ra ${dm(liveDay('fx'))}` : f.old ? 'đã lưu' : 'tự nhập'}</small><${Ic} n="b-caret-down" c="cd" /></button>`}${f.k === 't' ? html`<div class="mv">${wc('w', 1, 0, 'Từ')}${wc('to', 1, 0, 'Sang')}<button type="button" class="swap" aria-label="Đổi chiều chuyển" onClick=${() => setF({w: f.to, to: f.w})}><${Ic} n="b-arrows-down-up" /></button></div><div class="det" style="grid-template-columns:1fr">${dc}</div>${note}`
     : M ? html`${f.old ? html`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:6px"><p style="font-weight:600">${title(f.old)}</p>${debt(f.old.b) && html`<button type="button" class="lnk" style="flex:none" onClick=${() => canMove(f.old) ? push('move', {id: f.old.id, who: '', to: ''}) : (pop(), editDebt(debt(f.old.b)))}>Đổi người</button>`}</div>` : html`<${LoanWho} f=${f} typing=${typing} />`}<div class="det">${wc('w', 0, 1)}${dc}</div>${!f.old && !M.pay && html`<${LoanDue} f=${f} />`}${note}`
     : html`${f.old?.h && html`<${Bill} t=${f.old} />`}<div class="det">${wc('w')}${dc}</div>${note}<div class="det" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" class="chip" onClick=${() => push('lab', {v: f.l || ''})}><${Ic} n="r-tag" /><span>${f.l || 'Nhãn'}</span></button>${!f.old?.g && html`<button type="button" class="chip" onClick=${() => f.a && !badSum(f) ? push('split', {k: f.k, a: f.a, c: f.c, parts: f.parts?.length ? f.parts : [{c: '', a: 0}]}) : setF({err: 'Nhập tổng số tiền trước khi tách'})}><${Ic} n="r-receipt" /><span>${f.parts?.length ? `Đã tách ${f.parts.length + 1} mục` : 'Tách mục'}</span></button>`}</div><div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id, qc: ''})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
   ${!f.kb && html`<div class="pad field">${PAD.map(k => k === 'ok' ? html`<button type="button" class="ok" onClick=${saveTx}>Lưu</button>` : html`<button type="button" class=${OPS[k] && k !== '.' ? 'op' : k === '000' ? 'ooo' : ''} aria-label=${OPS[k]?.[1] || k} onClick=${() => press(k)}>${OPS[k]?.[0] ? html`<${Ic} n=${OPS[k][0]} />` : k === '.' ? ',' : k}</button>`)}</div>`}`;
+};
+/* tỷ giá của một khoản: sửa tỷ giá hoặc số tiền Việt thực trả, số kia chạy theo */
+X.rate = ({f}) => {
+  const v = rateOf(f.cu), put = r => { const p = Core.readQty(r); setF({r, p, a: p && f.ca ? Math.min(MAX, Math.round(p * f.ca)) : 0}); };
+  const ok = () => { if (!f.p) return setF({err: 'Nhập tỷ giá, ví dụ 26.200'}); const p = f.p, a = f.ca ? f.a : 0; pop(); setF({cr: p, crm: p === v ? 0 : 1, a, parts: null}); };
+  return html`<${Sheet} t=${`Tỷ giá ${f.cu}`} left="Hủy" foot=${html`<${Save} t="Xong" on=${ok} />`}>
+    <${Text} id="r-p" label=${`1 ${f.cu} bằng bao nhiêu đồng`} v=${f.r} on=${put} ph="26.200" max=${16} hint=${v ? `Vietcombank bán ra: ${qt(v)} đ, kiểm tra lúc ${when(SRC.fx.v.at)}.` : 'Chưa lấy được giá Vietcombank. Có mạng thì app tự lấy.'} />
+    ${v > 0 && f.p !== v && html`<button type="button" class="lnk" style="margin:-6px 0 12px" onClick=${() => put(qt(v))}>Dùng giá Vietcombank</button>`}
+    ${f.ca > 0 && html`<${Money} id="r-a" label=${`Số tiền Việt thực tế cho ${curF(f.ca, f.cu)}`} v=${f.a} on=${a => setF({a, p: a / f.ca, r: a ? qt(a / f.ca) : ''})} hint="Nếu ngân hàng trừ số khác vì có phí, nhập đúng số đó. Tỷ giá tự tính lại." />`}<//>`;
 };
 const Bill = ({t}) => { const l = D.tx.filter(x => x.h === t.h); return l.length > 1 ? html`<p class="more" style="padding-bottom:10px">Một phần của hóa đơn ${vnd(l.reduce((s, x) => s + x.a, 0))}, tách thành ${l.length} mục. Sửa hay xóa chỉ đổi phần này.</p>` : ''; };
 /* nhãn của một khoản */
@@ -687,13 +715,13 @@ X.label = ({f}) => {
 };
 /* vay nợ trong bảng nhập: loại, rồi tên người (vay mới) hoặc người đang nợ (thu, trả) */
 const LoanWho = ({f, typing}) => {
-  const M = LM[f.m], lend = M.dir === 'lend', l = M.pay ? owers(M.dir) : [], d = M.pay && debt(f.b), same = !M.pay && sameDebt(M.dir, f.who), names = M.pay ? [] : people(f.who);
+  const M = LM[f.m], lend = M.dir === 'lend', l = M.pay ? owers(M.dir) : [], d = M.pay && debt(f.b), same = !M.pay && sameDebt(M.dir, f.who, f.cu), names = M.pay ? [] : people(f.who);
   return html`<div class="cg four" role="radiogroup" aria-label="Loại vay nợ">${Object.entries(LM).map(([k, m]) => html`<button type="button" role="radio" aria-checked=${f.m === k} onClick=${() => pickMode(k)}><${Tile} i=${m.i} c=${m.c} />${m.t}</button>`)}</div>
-  ${M.pay ? (l.length ? html`<div class="who" role="radiogroup" aria-label=${lend ? 'Ai trả' : 'Trả cho ai'}>${l.map(x => html`<button type="button" role="radio" aria-checked=${f.b === x.id} class=${'chip ' + (f.b === x.id ? 'on' : '')} onClick=${() => setF({b: x.id, w: loanW(x), ...fill(f, x.left)})}><span>${x.who}</span><small>còn ${brief(x.left)}</small></button>`)}</div>${d && f.a > d.left && html`<p class="more">${`Nhiều hơn số còn nợ ${vnd(f.a - d.left)}, phần này ghi vào mục ${lend ? 'Tiền lãi' : 'Lãi vay'}.`}</p>`}`
+  ${M.pay ? (l.length ? html`<div class="who" role="radiogroup" aria-label=${lend ? 'Ai trả' : 'Trả cho ai'}>${l.map(x => html`<button type="button" role="radio" aria-checked=${f.b === x.id} class=${'chip ' + (f.b === x.id ? 'on' : '')} onClick=${() => { setF({b: x.id, w: loanW(x), ...takes(f, x)}); if (x.cu) newRate(); }}><span>${x.who}</span><small>còn ${x.cu ? leftF(x) : brief(x.left)}</small></button>`)}</div>${d?.cu && f.ca > 0 && f.cr > 0 && payOf(f, d).over !== 0 && (() => { const v = payOf(f, d).over, up = lend === v > 0; return html`<p class="more">${`${f.ca > d.cl ? `Nhiều hơn số còn nợ ${curF(r2(f.ca - d.cl), d.cu)}. Lãi và chênh lệch tỷ giá` : 'Chênh lệch tỷ giá so với lúc vay'} ${vnd(Math.abs(v))}, ghi vào mục ${up ? 'Tiền lãi' : lend ? cat('khac').n : 'Lãi vay'}.`}</p>`; })()}${d && !d.cu && f.a > d.left && html`<p class="more">${`Nhiều hơn số còn nợ ${vnd(f.a - d.left)}, phần này ghi vào mục ${lend ? 'Tiền lãi' : 'Lãi vay'}.`}</p>`}`
       : html`<p class="more">${lend ? 'Chưa có ai nợ mình. Cho ai vay thì ghi ở mục Cho vay trước.' : 'Mình không nợ ai. Đi vay thì ghi ở mục Đi vay trước.'}</p>`)
     : html`<input id="tx-who" class="note" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder=${lend ? 'Cho ai vay' : 'Vay của ai'} aria-label=${lend ? 'Cho ai vay' : 'Vay của ai'} value=${f.who} onInput=${e => setF({who: e.target.value})} ...${typing} />
       ${names.length > 0 && html`<div class="chips" style="margin-bottom:8px">${names.map(n => html`<button type="button" class="chip" onClick=${() => setF({who: n})}><${Ic} n="r-user" />${n}</button>`)}</div>`}
-      ${same && html`<${Tog} t=${`Cộng vào nợ cũ, ${vnd(same.left)}`} v=${!f.sep} on=${v => setF({sep: v ? 0 : 1})} />`}`}`;
+      ${same && html`<${Tog} t=${`Cộng vào nợ cũ, ${leftF(same)}`} v=${!f.sep} on=${v => setF({sep: v ? 0 : 1})} />`}`}`;
 };
 const LoanDue = ({f}) => html`<div class="det" style=${`grid-template-columns:minmax(0,1fr)${f.due ? ' auto' : ''}`}><label class="chip"><${Ic} n="r-calendar-check" /><span>${f.due ? `Hẹn trả ${dm(f.due)}` : 'Hẹn trả ngày nào, nếu có'}</span><${Ic} n="b-caret-down" c="cd" /><input id="tx-due" type="date" aria-label="Hẹn trả ngày" value=${f.due} onChange=${e => setF({due: e.target.value})} /></label>${f.due && html`<button type="button" class="chip" aria-label="Bỏ ngày hẹn trả" onClick=${() => setF({due: ''})}><${Ic} n="b-x" /></button>`}</div>`;
 const DAYS = [['', 'Chưa đặt'], ...Array.from({length: 31}, (_, i) => [String(i + 1), `Ngày ${i + 1}`])];
@@ -919,7 +947,7 @@ X.wal = ({f}) => {
       <button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: w.id, fk: '', fc: '', fl: '', q: ''}); }}>Xem giao dịch của ví này</button>
       ${!D.used[w.id] && D.wal.length > 1 && html`<br /><button type="button" class="btn s cout" onClick=${() => { done([cfgOp({wallets: {[w.id]: null}})], `Đã xóa ví ${w.n}.`, [['cfg', {wallets: {[w.id]: strip(w)}}]]); }}>Xóa ví</button>`}`}<//>`;
 };
-const strip = ({id, pay, got, left, ...o}) => o;
+const strip = ({id, pay, got, left, cl, ...o}) => o;
 /* mục tiêu để dành: a wallet of kind "saving" */
 X.goal = ({f}) => {
   const w = f.id && wal(f.id), save = () => {
@@ -968,24 +996,24 @@ const redebt = (d, who, flip) => {
   const ops = [], undo = [], lend = (d.dir === 'lend') !== !!flip, put = (t, p) => { const q = Object.fromEntries(Object.entries(p).filter(([k, v]) => (t[k] ?? null) !== v)); if (!Object.keys(q).length) return; ops.push([month(t.d), {tx: {[t.id]: q}}]); undo.push([month(t.d), {tx: {[t.id]: Object.fromEntries(Object.keys(q).map(k => [k, t[k] ?? null]))}}]); };
   for (const t of D.paid[d.id] || []) {
     put(t, {p: who, ...(t.p ? {} : {n: null}), ...(flip ? {o: -t.o} : {})});
-    for (const x of interestOf(t)) put(x, {...(x.n === `Lãi từ ${d.who}` || x.n === `Lãi trả ${d.who}` ? {n: lend ? `Lãi từ ${who}` : `Lãi trả ${who}`} : {}), ...(flip ? {k: lend ? 'i' : 'e', c: lend ? 'lai' : 'laivay'} : {})});
+    for (const x of interestOf(t)) put(x, {...(x.n === fxNote(d.who) ? {n: fxNote(who)} : x.n === `Lãi từ ${d.who}` || x.n === `Lãi trả ${d.who}` ? {n: lend ? `Lãi từ ${who}` : `Lãi trả ${who}`} : {}), ...(flip ? x.k === 'e' ? {k: 'i', c: 'lai'} : {k: 'e', c: lend ? 'khac' : 'laivay'} : {})});
   }
   return {ops, undo};
 };
 const editDebt = d => push('debtE', {id: d.id, who: d.who, a: d.a, due: d.due || '', dir: d.dir});
 /* một lần vay hay trả bị ghi nhầm người: chuyển riêng lần đó */
-const canMove = t => { const d = debt(t.b); return d && (LM[modeOf(t)].pay || (D.paid[d.id] || []).filter(x => !LM[modeOf(x)].pay).length > 1); };
+const canMove = t => { const d = debt(t.b); return d && (LM[modeOf(t)].pay ? !d.cu : (!d.cu || !d.got) && (D.paid[d.id] || []).filter(x => !LM[modeOf(x)].pay).length > 1); };
 X.move = ({f}) => {
   const t = D.tx.find(t => t.id === f.id), d = t && debt(t.b); if (!d) return html`<${Sheet} t="Đổi người"><p>Khoản này đã đổi hoặc xóa.</p><//>`;
-  const M = LM[modeOf(t)], l = M.pay ? D.debts.filter(x => x.id !== d.id && x.dir === d.dir && x.left >= t.a) : [];
+  const M = LM[modeOf(t)], l = M.pay ? D.debts.filter(x => x.id !== d.id && x.dir === d.dir && !x.cu && x.left >= t.a) : [];
   const save = () => {
     const ops = [], undo = []; let to, who;
     if (M.pay) { to = l.find(x => x.id === f.to); if (!to) return setF({err: 'Chọn người bên dưới'}); who = to.who; }
     else {
       who = f.who.trim(); if (!who) return setF({err: 'Ghi tên trước'}); if (plain(who) === plain(d.who).trim()) return setF({err: 'Tên này đang là người của khoản'});
       const a = d.a - t.a; if (a < d.got) return setF({err: `Phần còn lại của ${d.who} đã trả ${vnd(d.got)}, nhiều hơn số vay. Chuyển lần trả trước.`});
-      to = sameDebt(d.dir, who); const id = to ? to.id : uid(); if (to) who = to.who;
-      ops.push(cfgOp({debts: {[d.id]: {a}, [id]: to ? {a: to.a + t.a} : {dir: d.dir, who, a: t.a, d: t.d, due: null, s: Date.now()}}})); undo.push(['cfg', {debts: {[d.id]: {a: d.a}, [id]: to ? {a: to.a} : null}}]); to = {id};
+      to = sameDebt(d.dir, who, d.cu); const cf = (v, o) => d.cu ? {ca: r2(v), ...o} : {}, id = to ? to.id : uid(); if (to) who = to.who;
+      ops.push(cfgOp({debts: {[d.id]: {a, ...cf(d.ca - t.ca)}, [id]: to ? {a: to.a + t.a, ...cf(to.ca + t.ca)} : {dir: d.dir, who, a: t.a, d: t.d, due: null, s: Date.now(), ...cf(t.ca, {cu: d.cu})}}})); undo.push(['cfg', {debts: {[d.id]: {a: d.a, ...cf(d.ca)}, [id]: to ? {a: to.a, ...cf(to.ca)} : null}}]); to = {id};
     }
     ops.push([month(t.d), {tx: {[t.id]: {b: to.id, p: who, ...(t.p ? {} : {n: null})}}}]); undo.push([month(t.d), {tx: {[t.id]: {b: t.b, p: t.p ?? null, n: t.n ?? null}}}]);
     for (const x of interestOf(t)) if (x.n === `Lãi từ ${d.who}` || x.n === `Lãi trả ${d.who}`) { ops.push([month(x.d), {tx: {[x.id]: {n: x.n.replace(d.who, () => who)}}}]); undo.push([month(x.d), {tx: {[x.id]: {n: x.n}}}]); }
@@ -993,7 +1021,7 @@ X.move = ({f}) => {
   };
   return html`<${Sheet} t="Đổi người" left="Hủy" foot=${(!M.pay || l.length > 0) && html`<${Save} on=${save} />`}><p style="padding-bottom:14px">${M.t} ${vnd(t.a)} ngày ${dm(t.d)}, đang ghi cho <b>${d.who}</b>. Chỉ lần này được chuyển.</p>
     ${M.pay ? l.length ? html`<div class="wrapc" role="radiogroup" aria-label="Chuyển sang ai">${l.map(x => html`<button type="button" role="radio" aria-checked=${f.to === x.id} class=${'chip ' + (f.to === x.id ? 'on' : '')} onClick=${() => setF({to: x.id})}><span>${x.who}, còn ${brief(x.left)}</span></button>`)}</div>` : html`<p class="dim">Không có ai khác còn nợ từ ${vnd(t.a)} trở lên. Ghi khoản vay của người đó trước, rồi quay lại đây.</p>`
-      : html`<${Text} id="m-n" label=${d.dir === 'lend' ? 'Ai vay' : 'Vay của ai'} v=${f.who} on=${who => setF({who})} max=${40} hint=${sameDebt(d.dir, f.who) && plain(f.who).trim() !== plain(d.who).trim() ? `Cộng vào nợ đang có, ${vnd(sameDebt(d.dir, f.who).left)}.` : ''} />`}<//>`;
+      : html`<${Text} id="m-n" label=${d.dir === 'lend' ? 'Ai vay' : 'Vay của ai'} v=${f.who} on=${who => setF({who})} max=${40} hint=${sameDebt(d.dir, f.who, d.cu) && plain(f.who).trim() !== plain(d.who).trim() ? `Cộng vào nợ đang có, ${leftF(sameDebt(d.dir, f.who, d.cu))}.` : ''} />`}<//>`;
 };
 X.debtE = ({f}) => {
   const d = debt(f.id), src = d ? (D.paid[d.id] || []).filter(t => !LM[modeOf(t)].pay) : []; if (!d) return html`<${Sheet} t="Khoản vay nợ"><p>Khoản này đã xóa.</p><//>`;
@@ -1008,20 +1036,20 @@ X.debtE = ({f}) => {
     <${Seg} label="Chiều vay" v=${f.dir} on=${dir => setF({dir})} opts=${[['lend', 'Cho vay'], ['borrow', 'Đi vay']]} />
     ${f.dir !== d.dir ? html`<p class="cwarn" style="padding:12px 0 2px;font-weight:600">${f.dir === 'lend' ? `Đổi thành ${f.who.trim() || d.who} nợ mình.` : `Đổi thành mình nợ ${f.who.trim() || d.who}.`}${(D.paid[d.id] || []).some(t => t.w) ? ' Các lần đã ghi đổi chiều theo, số dư ví được tính lại.' : ''}</p>` : ''}<br />
     <${Text} id="d-n" label=${f.dir === 'lend' ? 'Ai vay' : 'Vay của ai'} v=${f.who} on=${who => setF({who})} max=${40} hint=${D.debts.some(x => x.id !== d.id && x.left && x.dir === f.dir && plain(x.who).trim() === plain(f.who).trim()) ? 'Đã có khoản khác cùng tên. Hai khoản vẫn để riêng.' : ''} />
-    ${src.length > 1 ? html`<p class="hint" style="margin-bottom:14px">Khoản này gồm ${src.length} lần vay, tổng ${vnd(d.a)}. Muốn sửa số tiền thì mở từng lần trong danh sách.</p>` : html`<${Money} id="d-a" label="Số tiền vay" v=${f.a} on=${a => setF({a})} />`}
+    ${d.cu ? html`<p class="hint" style="margin-bottom:14px">${`Khoản này vay bằng ngoại tệ, ${curF(d.ca, d.cu)}. Muốn sửa số tiền thì ${src.length ? 'mở lần vay trong danh sách' : 'xóa khoản này rồi ghi lại'}.`}</p>` : src.length > 1 ? html`<p class="hint" style="margin-bottom:14px">Khoản này gồm ${src.length} lần vay, tổng ${vnd(d.a)}. Muốn sửa số tiền thì mở từng lần trong danh sách.</p>` : html`<${Money} id="d-a" label="Số tiền vay" v=${f.a} on=${a => setF({a})} />`}
     <${DateF} id="d-u" label="Hẹn trả ngày" v=${f.due} on=${due => setF({due})} none="Không bắt buộc" /><//>`;
 };
 X.debt = ({f}) => {
   const d = debt(f.id); if (!d) return html`<${Sheet} t="Khoản vay nợ"><p>Khoản này đã xóa.</p><//>`;
   const lend = d.dir === 'lend', all = D.paid[d.id] || [], wipe = () => { const l = all.flatMap(t => [t, ...interestOf(t)]); done([cfgOp({debts: {[d.id]: null}}), ...l.map(delOp)], 'Đã xóa khoản vay nợ và các lần trả.', [['cfg', {debts: {[d.id]: strip(d)}}], ...l.map(putOp)]); };
   return html`<${Sheet} t=${lend ? `${d.who} nợ mình` : `Mình nợ ${d.who}`} right="Sửa" onRight=${() => editDebt(d)} foot=${d.left > 0 && html`<${Save} t=${lend ? 'Ghi tiền thu về' : 'Ghi tiền đã trả'} on=${() => payDebt(d)} />`}>
-    <div class="zone"><span class="dim">${d.left ? 'Còn lại' : 'Đã trả xong'}</span><${Fig} n=${d.left} /><${Meter} v=${d.got} max=${d.a} /><span>Đã trả ${num(d.got)} trên ${vnd(d.a)}${d.left && d.due ? `. ${dueText(d.due)}` : ''}</span></div><br />
+    <div class="zone"><span class="dim">${d.left ? 'Còn lại' : 'Đã trả xong'}</span><${Fig} n=${d.left} /><${Meter} v=${d.got} max=${d.a} /><span>${d.cu ? `${d.left ? `Còn ${curF(d.cl, d.cu)} trên ${curF(d.ca, d.cu)}` : curF(d.ca, d.cu)}` : `Đã trả ${num(d.got)} trên ${vnd(d.a)}`}${d.left && d.due ? `. ${dueText(d.due)}` : ''}</span></div>${d.cu && d.left > 0 && html`<p class="dim" style="font-size:.92rem;padding-top:10px">${`Số tiền Việt tính theo tỷ giá lúc vay.${rateOf(d.cu) ? ` Theo giá Vietcombank ${dm(liveDay('fx'))} là ${vnd(Math.round(d.cl * rateOf(d.cu)))}.` : ''} Khi trả, phần chênh lệch tỷ giá được ghi riêng.`}</p>`}<br />
     ${all.length > 0 && html`<${Hd} t="Đã ghi" /><div>${all.map(t => html`<${Row} t=${t} day />`)}</div><br />`}
     <button type="button" class="btn s" onClick=${() => editDebt(d)}><${Ic} n="r-pencil-simple" />Sửa người, số tiền, ngày hẹn</button><br />
     <button type="button" class="btn s" onClick=${() => openTx({k: 'x', m: lend ? 'lend' : 'borrow', who: d.who, w: loanW(d)})}><${Ic} n="b-plus" />${lend ? `Cho ${d.who} vay thêm` : `Vay thêm của ${d.who}`}</button><br />
     <button type="button" class="btn s cout" onClick=${wipe}>Xóa khoản này</button><//>`;
 };
-const payDebt = d => openTx({k: 'x', m: d.dir === 'lend' ? 'collect' : 'repay', b: d.id, a: d.left, auto: 1, w: loanW(d)});
+const payDebt = d => openTx({k: 'x', m: d.dir === 'lend' ? 'collect' : 'repay', b: d.id, ...takes({}, d), w: loanW(d)});
 /* danh mục */
 X.cats = ({f}) => { const k = f.k || 'e', l = Object.values(D.cats).filter(c => c.k === k).sort((a, b) => (!!a.x - !!b.x) || (a.s || 99) - (b.s || 99)); return html`<${Sheet} t="Danh mục" foot=${html`<button type="button" class="btn s" onClick=${() => push('cat', {k, n: '', i: 'dots-three-outline', c: 0})}><${Ic} n="b-plus" />Thêm danh mục</button>`}><${Seg} label="Loại" v=${k} on=${v => setF({k: v})} opts=${[['e', 'Khoản chi'], ['i', 'Khoản thu']]} /><div>${l.map(c => html`<button type="button" class="row" style=${c.x ? 'opacity:.55' : ''} onClick=${() => push('cat', {id: c.id, k: c.k, n: c.n, i: c.i, c: c.c, x: !!c.x, s: c.s})}><${Tile} i=${c.i} c=${c.c} /><span class="tx"><b>${c.n}</b>${c.x && html`<span>Đang ẩn</span>`}</span><span class="cin">Sửa</span></button>`)}</div><//>`; };
 X.cat = ({f}) => {
@@ -1256,10 +1284,10 @@ function xlsx(sheets) {
   return zip(files);
 }
 const KN = {e: 'Chi', i: 'Thu', t: 'Chuyển ví'};
-const tableTx = () => [['Ngày', 'Loại', 'Danh mục', 'Nội dung', 'Ví', 'Thu', 'Chi', 'Chuyển, vay nợ', 'Nhãn'], ...[...D.tx].reverse().map(t => [{d: t.d}, KN[t.k] || kindOf(t).t, t.c ? cat(t.c).n : '', t.k === 'e' || t.k === 'i' ? t.n || '' : title(t), t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : wName(t.w), t.k === 'i' ? t.a : '', t.k === 'e' ? t.a : '', t.k === 't' ? t.a : t.k === 'x' ? t.a * t.o : '', t.l || ''])];
+const tableTx = (fx = D.tx.some(fxOf)) => [['Ngày', 'Loại', 'Danh mục', 'Nội dung', 'Ví', 'Thu', 'Chi', 'Chuyển, vay nợ', 'Nhãn', ...(fx ? ['Tiền gốc', 'Tỷ giá'] : [])], ...[...D.tx].reverse().map(t => [{d: t.d}, KN[t.k] || kindOf(t).t, t.c ? cat(t.c).n : '', t.k === 'e' || t.k === 'i' ? t.n || '' : title(t), t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : wName(t.w), t.k === 'i' ? t.a : '', t.k === 'e' ? t.a : '', t.k === 't' ? t.a : t.k === 'x' ? t.a * t.o : '', t.l || '', ...(fx ? fxOf(t) ? [fxOf(t), qt(r2(t.cr))] : ['', ''] : [])])];
 async function exportX() {
   const ms = Object.keys(D.per).sort().map(ym => { const s = total(D.per[ym]); return [perName(ym), s.i, s.e, s.net]; });
-  const data = xlsx([{name: 'Giao dịch', w: [12, 11, 16, 30, 24, 15, 15, 17, 18], rows: tableTx()}, {name: 'Theo tháng', w: [16, 16, 16, 16], rows: [['Tháng', 'Thu', 'Chi', 'Còn lại'], ...ms]}, {name: 'Ví', w: [26, 24, 18], rows: [['Ví', 'Loại', 'Số dư'], ...D.wal.map(w => [w.n, WT[w.t][0], D.bal[w.id]])]}, ...(D.debts.length ? [{name: 'Vay, cho vay', w: [24, 12, 16, 16, 16, 14, 14], rows: [['Người', 'Loại', 'Số tiền', 'Đã trả', 'Còn lại', 'Ngày vay', 'Hẹn trả'], ...D.debts.map(d => [d.who, d.dir === 'lend' ? 'Cho vay' : 'Đi vay', d.a, d.got, d.left, d.d ? {d: d.d} : '', d.due ? {d: d.due} : ''])]}] : []), ...(D.assets.length ? [{name: 'Tài sản khác', w: [26, 16, 12, 12, 16, 18, 14, 18], rows: [['Tên', 'Loại', 'Số lượng', 'Đơn vị', 'Giá', 'Giá trị', 'Giá ngày', 'Tiền đã mua'], ...D.assets.map(x => [x.n, (AT[x.t] || AT.other)[0], x.q == null ? '' : qt(x.q), x.u || '', x.p, x.v, {d: x.d}, x.c || ''])]}] : []), ...(traded(-1).length ? [{name: 'Tài sản đã mua', w: [12, 26, 12, 12, 18, 18, 24], rows: [['Ngày', 'Tên', 'Số lượng', 'Đơn vị', 'Tiền trả', 'Giá app lúc mua', 'Từ ví'], ...traded(-1).reverse().map(t => [{d: t.d}, t.p || '', t.q ? qt(t.q) : '', t.u || '', t.a, t.j || '', wName(t.w)])]}] : []), ...(traded(1).length ? [{name: 'Tài sản đã bán', w: [12, 26, 12, 12, 18, 18, 18, 18, 24], rows: [['Ngày', 'Tên', 'Số lượng', 'Đơn vị', 'Tiền nhận', 'Giá app lúc bán', 'Tiền đã mua', 'Lãi, lỗ', 'Vào ví'], ...traded(1).reverse().map(t => [{d: t.d}, t.p || '', t.q ? qt(t.q) : '', t.u || '', t.a, t.j || '', t.e || '', gain(t) ?? '', wName(t.w)])]}] : [])]);
+  const data = xlsx([{name: 'Giao dịch', w: [12, 11, 16, 30, 24, 15, 15, 17, 18, 16, 12], rows: tableTx()}, {name: 'Theo tháng', w: [16, 16, 16, 16], rows: [['Tháng', 'Thu', 'Chi', 'Còn lại'], ...ms]}, {name: 'Ví', w: [26, 24, 18], rows: [['Ví', 'Loại', 'Số dư'], ...D.wal.map(w => [w.n, WT[w.t][0], D.bal[w.id]])]}, ...(D.debts.length ? [{name: 'Vay, cho vay', w: [24, 12, 16, 16, 16, 14, 14, 18], rows: [['Người', 'Loại', 'Số tiền', 'Đã trả', 'Còn lại', 'Ngày vay', 'Hẹn trả', ...(D.debts.some(d => d.cu) ? ['Ngoại tệ còn lại'] : [])], ...D.debts.map(d => [d.who, d.dir === 'lend' ? 'Cho vay' : 'Đi vay', d.a, d.got, d.left, d.d ? {d: d.d} : '', d.due ? {d: d.due} : '', ...(D.debts.some(d => d.cu) ? [d.cu ? curF(d.cl, d.cu) : ''] : [])])]}] : []), ...(D.assets.length ? [{name: 'Tài sản khác', w: [26, 16, 12, 12, 16, 18, 14, 18], rows: [['Tên', 'Loại', 'Số lượng', 'Đơn vị', 'Giá', 'Giá trị', 'Giá ngày', 'Tiền đã mua'], ...D.assets.map(x => [x.n, (AT[x.t] || AT.other)[0], x.q == null ? '' : qt(x.q), x.u || '', x.p, x.v, {d: x.d}, x.c || ''])]}] : []), ...(traded(-1).length ? [{name: 'Tài sản đã mua', w: [12, 26, 12, 12, 18, 18, 24], rows: [['Ngày', 'Tên', 'Số lượng', 'Đơn vị', 'Tiền trả', 'Giá app lúc mua', 'Từ ví'], ...traded(-1).reverse().map(t => [{d: t.d}, t.p || '', t.q ? qt(t.q) : '', t.u || '', t.a, t.j || '', wName(t.w)])]}] : []), ...(traded(1).length ? [{name: 'Tài sản đã bán', w: [12, 26, 12, 12, 18, 18, 18, 18, 24], rows: [['Ngày', 'Tên', 'Số lượng', 'Đơn vị', 'Tiền nhận', 'Giá app lúc bán', 'Tiền đã mua', 'Lãi, lỗ', 'Vào ví'], ...traded(1).reverse().map(t => [{d: t.d}, t.p || '', t.q ? qt(t.q) : '', t.u || '', t.a, t.j || '', t.e || '', gain(t) ?? '', wName(t.w)])]}] : [])]);
   try { await DL.save({filename: `${FILE}-${today()}.xlsx`, data}); setF({msg: 'Đã xuất file'}); }
   catch (e) { setF({msg: e?.code === 'declined' ? 'Đã hủy' : e?.code === 'rate_limited' ? 'Đợi một chút rồi bấm lại' : 'Máy này không lưu được file, thử mở trên máy tính'}); }
 }
