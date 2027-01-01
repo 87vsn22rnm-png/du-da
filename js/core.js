@@ -59,7 +59,7 @@ function health(docs, c) {
     if (t.k !== 'x' && !t.w) add('wal', 'Chưa có ví', t, id, doc);
     if (t.w && !c.wallets[t.w]) add('wal', 'Ví không còn', t, id, doc);
     if (t.k === 't' && (!t.to || !c.wallets[t.to] || t.to === t.w)) add('wal', 'Chuyển ví thiếu ví nhận', t, id, doc);
-    if (t.k === 'x' && !c.debts[t.b]) add('debt', 'Không còn khoản vay nợ gốc', t, id, doc);
+    if (t.k === 'x' && !t.v && !c.debts[t.b]) add('debt', 'Không còn khoản vay nợ gốc', t, id, doc);
     if (t.d > c.today) add('date', 'Ngày ở tương lai, đã tính vào số dư', t, id, doc);
     const key = [t.d, t.k, t.a, t.c || '', t.w || '', t.to || '', t.b || '', plain(t.n).trim()].join('|');
     if (seen.has(key)) add('dup', 'Giống hệt một khoản khác trong ngày', t, id, doc); else seen.set(key, id);
@@ -115,6 +115,14 @@ function worth(wallets, bal, lent, owed, other = 0) {
 }
 /* gold, shares, a house: p is the price of one unit, or of the whole thing when there is no quantity q */
 const assetValue = x => Math.round((x.q == null ? 1 : x.q) * x.p);
+/* Sales are movements (k x, o 1) with v = the asset, q = how much of it, e = the part of its cost that left with it. What is held is worked out from them,
+   so changing or deleting a sale puts the asset right by itself. Nothing counts as income. sq and sc: sold so far. */
+const unsold = (x, sales) => {
+  const n = v => typeof v === 'number' && v > 0 ? v : 0, r = v => Math.round(v * 1e6) / 1e6, sq = r(sales.reduce((s, t) => s + n(t.q), 0)), sc = sales.reduce((s, t) => s + n(t.e), 0);
+  return {...x, sq, sc, q: x.q == null ? x.q : Math.max(0, r(x.q - sq)), c: x.c ? Math.max(0, x.c - sc) : x.c, gone: sales.length > 0 && (x.q == null || r(x.q - sq) <= 0)};
+};
+/* the cost of q out of have, when all of it cost c */
+const costOf = (c, q, have) => !c ? null : q == null || q >= have ? c : Math.round(c * q / have);
 /* Gold prices from the file beside the app: dong for one chi, what the shop pays. Checked again here; throws when odd. */
 const GOLD = {nhan: 'Nhẫn trơn 9999', sjc: 'Vàng miếng SJC', n24: 'Nữ trang 24K (999.9)', n22: 'Nữ trang 22K', n18: 'Nữ trang 18K', n14: 'Nữ trang 14K'}, GUNIT = {'chỉ': 1, 'lượng': 10, 'phân': .1, 'gram': 1 / 3.75};
 function readGold(o, now = Date.now()) {
@@ -124,6 +132,14 @@ function readGold(o, now = Date.now()) {
 }
 /* price of one unit for an asset x that follows the file, or null */
 const goldPrice = (x, g) => g && x.m && Object.hasOwn(g.buy, x.m) && Object.hasOwn(GUNIT, x.u || '') ? Math.round(g.buy[x.m] * GUNIT[x.u]) : null;
+/* Exchange rates from the file beside the app: dong for one unit, at the bank's selling rate. */
+const FX = {USD: 'Đô la Mỹ', EUR: 'Euro', JPY: 'Yên Nhật', GBP: 'Bảng Anh', AUD: 'Đô la Úc', CAD: 'Đô la Canada', SGD: 'Đô la Singapore', CHF: 'Franc Thụy Sĩ', CNY: 'Nhân dân tệ', HKD: 'Đô la Hồng Kông', KRW: 'Won Hàn Quốc', THB: 'Baht Thái', MYR: 'Ringgit Malaysia', INR: 'Rupee Ấn Độ', DKK: 'Krone Đan Mạch', NOK: 'Krone Na Uy', SEK: 'Krona Thụy Điển', RUB: 'Rúp Nga', SAR: 'Riyal Ả Rập Xê Út', KWD: 'Dinar Kuwait'};
+function readFx(o, now = Date.now()) {
+  const at = Date.parse(o?.at), sell = {}; if (!isObj(o) || o.v !== 1 || !isObj(o.sell) || isNaN(at) || at > now + 864e5) throw new Error('bad rate file');
+  for (const k in FX) if (Object.hasOwn(o.sell, k)) { const p = o.sell[k]; if (!(typeof p === 'number' && p > 0 && p < 2e5)) throw new Error('bad rate'); sell[k] = p; } if (!(sell.USD >= 1e4 && sell.USD <= 6e4)) throw new Error('no dollar rate');
+  return {at, sell};
+}
+const fxPrice = (x, r) => r && x.m === 'vcb' && Object.hasOwn(r.sell, x.u || '') ? r.sell[x.u] : null;
 /* "2,5" and "2.5" are two and a half, "1.000" is a thousand; null when unclear */
 const readQty = s => { s = String(s).replace(/\s/g, ''); if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,4})?$/.test(s)) s = s.replace(/\./g, ''); else if (!/^\d{1,9}([.,]\d{1,4})?$/.test(s)) return null; const n = +s.replace(',', '.'); return n > 0 && n < 1e9 ? n : null; };
 /* A bill split over categories is several entries with one h. Checks the parts taken out of total a; c is where the rest goes. */
@@ -425,5 +441,5 @@ function planBank(table, m, c) {
 /* a balance may be zero or below */
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
-return {GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {unsold, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
