@@ -485,16 +485,17 @@ function jars(J, txs, now) {
   const o = Object.fromEntries(list.map(j => [j.id, {...j, p: 0, bal: 0, in: 0, out: 0, mIn: 0, mOut: 0, cats: []}])), last = J.v[ds.filter(d => d <= now.today).at(-1) || ds[0]];
   for (const j of list) o[j.id].p = jarPct(last[j.id]) / 10 || 0;
   for (const c in J.c || {}) { const id = J.c[c] && end(J.c[c]); if (id) o[id].cats.push(c); }
-  const jarOf = c => J.c?.[c] ? end(J.c[c]) : null;
+  /* a trip that names a jar takes all its spending from there; anything else goes by category */
+  const jarOf = t => (t.l && Object.hasOwn(now.trips || {}, t.l) && end(now.trips[t.l])) || (J.c?.[t.c] ? end(J.c[t.c]) : null);
   const split = t => { if (t.k !== 'i' || !jarTakes(J, t.c)) return []; const p = at(t.d), m = {}; if (!p) return []; for (const [id, a] of splitPct(t.a, p)) { const e = end(id); if (e) m[e] = (m[e] || 0) + a; } return Object.entries(m); };
   let free = 0, mIn = 0; for (const j of all) if (okAmount(j.o)) o[end(j.id)].bal += j.o;
   for (const t of txs) {
     const m = now.inMonth(t.d); for (const [id, a] of split(t)) { o[id].bal += a; o[id].in += a; if (m) { o[id].mIn += a; mIn += a; } }
-    if (t.k === 'e' && t.d >= ds[0]) { const id = jarOf(t.c); if (!id) { free += t.a; continue; } o[id].bal -= t.a; o[id].out += t.a; if (m) o[id].mOut += t.a; }
+    if (t.k === 'e' && t.d >= ds[0]) { const id = jarOf(t); if (!id) { free += t.a; continue; } o[id].bal -= t.a; o[id].out += t.a; if (m) o[id].mOut += t.a; }
   }
   const moves = Object.entries(J.m || {}).filter(([, x]) => isObj(x) && okAmount(x.a)).map(([id, x]) => ({...x, id, f: end(x.f), t: end(x.t)})).filter(x => x.f && x.t && x.f !== x.t).sort((a, b) => (b.s || 0) - (a.s || 0));
   for (const x of moves) { o[x.f].bal -= x.a; o[x.t].bal += x.a; }
-  const l = list.map(j => o[j.id]); return {list: l, from: ds[0], free, mIn, moves, split, jarOf, sum: l.reduce((s, j) => s + j.bal, 0)};
+  const l = list.map(j => o[j.id]); return {list: l, from: ds[0], free, mIn, moves, split, jarOf, end, sum: l.reduce((s, j) => s + j.bal, 0)};
 }
 /* the shares after a change: counted from `from`, the new ones in force from `eff` */
 function jarPlan(v, from, eff, pct) {

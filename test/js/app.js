@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef, useState} = htmPreact;
-const VER = '2.12.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.13.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -247,7 +247,7 @@ function derive() {
   D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); const left = Math.max(0, d.a - got), c = d.cu && left ? pay.every(t => t.cu === d.cu && fxOf(t)) ? r2(d.ca - pay.reduce((s, t) => s + t.ca, 0)) : 0 : 0; return {...d, pay, got, left, cl: c > 0 ? c : d.cu ? r2(left * d.ca / d.a) : 0}; });
   const held = rows(c.assets).map(x => { const g = liveP(x), y = g ? {...x, p0: x.p, d0: x.d, p: g, d: liveDay(x.t), live: 1} : x, z = Core.holding(y, D.trades[x.id] || []); return {...z, v: Core.assetValue(z)}; }); D.assets = held.filter(x => !x.gone); D.gone = held.filter(x => x.gone); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
   D.trips = rows(c.trips).sort((a, b) => a.from < b.from ? 1 : -1); D.trip = D.trips.find(onTrip);
-  D.jar = Core.jars(c.jars, D.tx, {today: today(), inMonth: d => periodOf(d) === cur()});
+  D.jar = Core.jars(c.jars, D.tx, {today: today(), inMonth: d => periodOf(d) === cur(), trips: Object.fromEntries(D.trips.filter(t => t.j).map(t => [t.n, t.j]))});
   D.lab = new Map(); for (const t of D.tx) if (t.l) { const o = D.lab.get(t.l) || D.lab.set(t.l, {n: t.l, l: []}).get(t.l); o.l.push(t); }
   D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => ({...w, ...Core.card(w, D.tx, today())}));
   applySize();
@@ -344,7 +344,7 @@ function saveTx() {
   if (lim) { const left = lim - (byCat(listOf(cur()), 'e').find(x => x[0] === t.c)?.[1] || 0); msg += left >= 0 ? ` ${cat(t.c).n} còn ${vnd(left)} trong hạn mức.` : ` ${cat(t.c).n} đã vượt hạn mức ${vnd(-left)}.`; }
   const dip = !old && (t.k === 'e' || t.k === 't') && D.neg.find(w => w.id === t.w); if (dip && D.bal[dip.id] + t.a >= 0) return say(`${msg} ${dip.n} vừa xuống âm ${vnd(-D.bal[dip.id])}.`, undo);
   if (D.jar && t.k === 'i') { const n = D.jar.split(t).length; if (n) msg += ` Đã chia vào ${n} hũ.`; }
-  if (D.jar && t.k === 'e' && !lim && t.d >= D.jar.from) { const j = D.jar.list.find(j => j.id === D.jar.jarOf(t.c)); if (j) msg += j.bal >= 0 ? ` Hũ ${j.n} còn ${vnd(j.bal)}.` : ` Hũ ${j.n} đã âm ${vnd(-j.bal)}.`; }
+  if (D.jar && t.k === 'e' && !lim && t.d >= D.jar.from) { const j = D.jar.list.find(j => j.id === D.jar.jarOf(t)); if (j) msg += j.bal >= 0 ? ` Hũ ${j.n} còn ${vnd(j.bal)}.` : ` Hũ ${j.n} đã âm ${vnd(-j.bal)}.`; }
   say(msg, undo);
 }
 /* A new loan or repayment. A loan to someone who still owes joins that debt unless f.sep; anything repaid beyond the debt is interest, which does count as income or spending. */
@@ -677,11 +677,11 @@ X.jarS = ({f}) => {
 };
 X.jar = ({f}) => {
   const j = D.jar?.list.find(j => j.id === f.id); if (!j) return html`<${Sheet} t="Hũ"><p>Hũ này không còn.</p><//>`;
-  const mine = D.tx.filter(t => t.k === 'e' && t.d >= D.jar.from && D.jar.jarOf(t.c) === j.id), got = D.tx.map(t => [t, D.jar.split(t).find(x => x[0] === j.id)?.[1]]).filter(x => x[1]), mv = D.jar.moves.filter(m => m.f === j.id || m.t === j.id), nm = id => D.jar.list.find(x => x.id === id)?.n;
+  const mine = D.tx.filter(t => t.k === 'e' && t.d >= D.jar.from && D.jar.jarOf(t) === j.id), got = D.tx.map(t => [t, D.jar.split(t).find(x => x[0] === j.id)?.[1]]).filter(x => x[1]), mv = D.jar.moves.filter(m => m.f === j.id || m.t === j.id), nm = id => D.jar.list.find(x => x.id === id)?.n, go2 = D.trips.filter(t => t.j && D.jar.end(t.j) === j.id);
   return html`<${Sheet} t=${j.n} right="Sửa" onRight=${() => push('jarE', {id: j.id, n: j.n, i: j.i, c: j.c, g: j.g || 0, e: j.e || '', o: j.o || 0})}><div class="zone"><span class="dim">${j.bal < 0 ? 'Đã dùng quá' : 'Còn trong hũ'}</span><span class=${j.bal < 0 ? 'cout' : ''}><${Fig} n=${Math.abs(j.bal)} /></span>${j.g > 0 && html`<${Meter} v=${Math.max(0, j.bal)} max=${j.g} /><span>${jarGot(j)}</span>`}<p class="dim">${jarNeed(j) || (j.p ? `Nhận ${pc(j.p)} thu nhập` : 'Không nhận thu nhập, chỉ nhận tiền chuyển từ hũ khác')}</p></div>
     <div><${Fact} t="Tháng này chia vào" v=${vnd(j.mIn)} /><${Fact} t="Tháng này đã dùng" v=${vnd(j.mOut)} /><${Fact} t=${`Tổng đã chia từ ${dm(D.jar.from)}`} v=${vnd(j.in)} />${j.o > 0 && html`<${Fact} t="Có sẵn từ trước" v=${vnd(j.o)} />`}</div><br />
     ${D.jar.list.length > 1 && html`<button type="button" class="btn s" onClick=${() => push('jarM', j.bal < 0 ? {f: '', t: j.id, a: -j.bal} : {f: j.id, t: '', a: 0})}><${Ic} n="i-arrows-left-right" />${j.bal < 0 ? 'Bù từ hũ khác' : 'Chuyển sang hũ khác'}</button>`}
-    <br /><${Hd} t="Danh mục trừ vào hũ này" a="Sửa" on=${() => push('jarC', {c: {...jarRaw().c}})} /><p class="dim">${j.cats.filter(c => D.cats[c]).map(c => cat(c).n).join(', ') || 'Chưa có danh mục nào, nên hũ chỉ cộng dồn.'}</p>
+    <br /><${Hd} t="Danh mục trừ vào hũ này" a="Sửa" on=${() => push('jarC', {c: {...jarRaw().c}})} /><p class="dim">${j.cats.filter(c => D.cats[c]).map(c => cat(c).n).join(', ') || (go2.length ? 'Chỉ dùng cho chuyến đi.' : 'Chưa có danh mục nào, nên hũ chỉ cộng dồn.')}</p>${go2.length > 0 && html`<br /><${Hd} t="Chuyến đi trừ vào hũ này" /><div class="stack">${go2.map(t => html`<${TripRow} key=${t.id} t=${t} />`)}</div><br />`}
     ${got.length > 0 && html`<${Hd} t="Đã chia vào" /><div>${got.slice(0, 5).map(([t, a]) => html`<div class="row" key=${t.id}><${Tile} i=${cat(t.c).i} c=${cat(t.c).c} /><span class="tx"><b>${t.n || cat(t.c).n}</b><span>${dm(t.d)}, từ ${vnd(t.a)}</span></span><span class="am cin">+${nf(a)}</span></div>`)}</div>`}
     ${mv.length > 0 && html`<${Hd} t="Chuyển giữa các hũ" /><div>${mv.slice(0, 20).map(m => html`<div class="row" key=${m.id}><span class="tx"><b>${m.f === j.id ? `Sang ${nm(m.t)}` : `Từ ${nm(m.f)}`}</b><span>${dm(m.d)}</span></span><span class="am">${m.f === j.id ? '−' : '+'}${nf(m.a)}</span><button type="button" class="ib" aria-label="Xóa lần chuyển này" onClick=${() => { const n = copyJ(); delete n.m[m.id]; putJars(n, 'Đã xóa lần chuyển.', null); }}><${Ic} n="r-trash" /></button></div>`)}</div>`}
     ${mine.length > 0 && html`<${Hd} t="Đã dùng" /><div>${mine.slice(0, 20).map(t => html`<${Row} t=${t} day key=${t.id} />`)}</div>`}<//>`;
@@ -777,11 +777,11 @@ const newTrip = n => { const near = D.tx.filter(t => t.d <= today() && days(t.d,
 X.trips = () => html`<${Sheet} t="Chuyến đi" foot=${html`<${Save} t="Thêm chuyến đi" on=${() => newTrip()} />`}><p class="dim" style="padding-bottom:14px">Trong những ngày đi, khoản mới tự chọn sẵn loại tiền và nhãn của chuyến.</p>${D.trips.length ? D.trips.map(t => html`<div key=${t.id} style="padding-bottom:10px"><${TripRow} t=${t} /></div>`) : html`<div class="empty"><b>Chưa có chuyến đi nào</b>Thêm một chuyến trước khi đi, hoặc ngay khi đang đi.</div>`}<//>`;
 X.trip = ({f}) => {
   const t = D.trips.find(t => t.id === f.id); if (!t) return html`<${Sheet} t="Chuyến đi"><p>Chuyến đi này đã xóa.</p><//>`;
-  const l = tripTx(t), s = total(l), fx = {}, own = l.filter(x => x.k === 'e'), dong = own.filter(x => !fxOf(x)).reduce((n, x) => n + x.a, 0), end = t.to < today() ? t.to : today(), n = days(t.from, end) + 1, here = own.filter(x => x.d >= t.from && x.d <= end).reduce((n, x) => n + x.a, 0), live = !t.off && t.to >= today();
+  const l = tripTx(t), s = total(l), fx = {}, own = l.filter(x => x.k === 'e'), dong = own.filter(x => !fxOf(x)).reduce((n, x) => n + x.a, 0), end = t.to < today() ? t.to : today(), n = days(t.from, end) + 1, here = own.filter(x => x.d >= t.from && x.d <= end).reduce((n, x) => n + x.a, 0), live = !t.off && t.to >= today(), tj = t.j && D.jar?.list.find(j => j.id === D.jar.end(t.j));
   for (const x of own) if (fxOf(x)) fx[x.cu] = r2((fx[x.cu] || 0) + x.ca);
   const set1 = (p, msg) => done([['cfg', {trips: {[t.id]: p}}]], msg, [['cfg', {trips: {[t.id]: Object.fromEntries(Object.keys(p).map(k => [k, t[k] ?? null]))}}]], null);
-  return html`<${Sheet} t=${t.n} right="Sửa" onRight=${() => push('tripE', {id: t.id, n: t.n, cu: t.cu || '', from: t.from, to: t.to, b: t.b || 0})}><div class="zone"><span class="dim">Đã chi</span><${Fig} n=${s.e} />${t.b > 0 && html`<${Meter} v=${s.e} max=${t.b} cls=${lvl(s.e, t.b)} /><span class=${s.e > t.b ? 'cout' : ''}>${s.e > t.b ? `Vượt ngân sách ${vnd(s.e - t.b)}` : `Còn ${vnd(t.b - s.e)} trong ngân sách`}</span>`}<p class="dim">${tripWhen(t)}, ${dm(t.from)} đến ${dm(t.to)}</p></div>
-    <div>${Object.entries(fx).map(([cu, v]) => html`<${Fact} t=${`Trả bằng ${cu}`} v=${curF(v, cu)} />`)}${dong > 0 && Object.keys(fx).length > 0 && html`<${Fact} t="Trả bằng VND" v=${vnd(dong)} />`}${n > 0 && here > 0 && html`<${Fact} t="Trung bình mỗi ngày đi" v=${vnd(Math.round(here / n))} />`}${here > 0 && here < s.e && html`<${Fact} t="Chi trước và sau chuyến" v=${vnd(s.e - here)} />`}${s.i > 0 && html`<${Fact} t="Thu" v=${vnd(s.i)} />`}</div>
+  return html`<${Sheet} t=${t.n} right="Sửa" onRight=${() => push('tripE', {id: t.id, n: t.n, cu: t.cu || '', from: t.from, to: t.to, b: t.b || 0, j: t.j || ''})}><div class="zone"><span class="dim">Đã chi</span><${Fig} n=${s.e} />${t.b > 0 && html`<${Meter} v=${s.e} max=${t.b} cls=${lvl(s.e, t.b)} /><span class=${s.e > t.b ? 'cout' : ''}>${s.e > t.b ? `Vượt ngân sách ${vnd(s.e - t.b)}` : `Còn ${vnd(t.b - s.e)} trong ngân sách`}</span>`}<p class="dim">${tripWhen(t)}, ${dm(t.from)} đến ${dm(t.to)}</p></div>
+    <div>${Object.entries(fx).map(([cu, v]) => html`<${Fact} t=${`Trả bằng ${cu}`} v=${curF(v, cu)} />`)}${dong > 0 && Object.keys(fx).length > 0 && html`<${Fact} t="Trả bằng VND" v=${vnd(dong)} />`}${tj && html`<${Fact} t=${`Hũ ${tj.n} còn`} v=${vnd(tj.bal)} c=${tj.bal < 0 ? 'cout' : ''} />`}${n > 0 && here > 0 && html`<${Fact} t="Trung bình mỗi ngày đi" v=${vnd(Math.round(here / n))} />`}${here > 0 && here < s.e && html`<${Fact} t="Chi trước và sau chuyến" v=${vnd(s.e - here)} />`}${s.i > 0 && html`<${Fact} t="Thu" v=${vnd(s.i)} />`}</div>
     ${s.e > 0 ? html`<${Hd} t="Chi vào đâu" /><${CatBars} list=${l} k="e" />` : html`<p class="dim" style="padding:12px 0">Khoản nào gắn nhãn ${t.n} sẽ được tính vào đây, kể cả vé máy bay đã mua trước.</p>`}<br />
     ${l.length > 0 && html`<button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fk: '', fw: '', fc: '', fl: t.n, q: '', ym: month(l[0].d) && periodOf(l[0].d) === cur() ? null : periodOf(l[0].d)}); }}>Xem các khoản</button><br />`}
     ${live ? html`<button type="button" class="btn s" onClick=${() => set1({off: 1}, `Đã kết thúc ${t.n}. Khoản mới trở lại VND.`)}>Kết thúc chuyến đi</button><br />` : t.off && t.to >= today() ? html`<button type="button" class="btn s" onClick=${() => set1({off: null}, `Đã mở lại ${t.n}.`)}>Mở lại chuyến đi</button><br />` : ''}
@@ -790,7 +790,7 @@ X.trip = ({f}) => {
 X.tripE = ({f}) => {
   const old = f.id && D.trips.find(t => t.id === f.id), save = () => {
     const n = sameLab(f.n); if (!n) return setF({err: 'Đặt tên chuyến đi trước'}); if (!f.from || !f.to) return setF({err: 'Chọn ngày đi và ngày về'}); if (f.to < f.from) return setF({err: 'Ngày về phải từ ngày đi trở đi'}); if (D.trips.some(t => t.id !== f.id && t.n === n)) return setF({err: 'Đã có chuyến đi tên này'});
-    const id = f.id || uid(), p = {n, cu: f.cu || null, from: f.from, to: f.to, b: f.b || null, s: old?.s || Date.now()}, ops = [cfgOp({trips: {[id]: p}})], undo = [['cfg', {trips: {[id]: old ? Object.fromEntries(Object.keys(p).map(k => [k, old[k] ?? null])) : null}}]];
+    const id = f.id || uid(), p = {n, cu: f.cu || null, from: f.from, to: f.to, b: f.b || null, j: f.j || null, s: old?.s || Date.now()}, ops = [cfgOp({trips: {[id]: p}})], undo = [['cfg', {trips: {[id]: old ? Object.fromEntries(Object.keys(p).map(k => [k, old[k] ?? null])) : null}}]];
     if (old && old.n !== n) for (const t of tripTx(old)) { ops.push([month(t.d), {tx: {[t.id]: {l: n}}}]); undo.push([month(t.d), {tx: {[t.id]: {l: old.n}}}]); }
     done(ops, old ? 'Đã sửa chuyến đi.' : onTrip(p) ? `Đã bật ${n}. Khoản mới tự chọn ${f.cu || 'VND'} và gắn nhãn này.` : `Đã thêm ${n}.`, undo); if (f.cu) getPrice('fx', !SRC.fx.v);
   };
@@ -799,7 +799,8 @@ X.tripE = ({f}) => {
     <${Text} id="p-n" label="Tên chuyến đi" v=${f.n} on=${n => setF({n})} ph="Ví dụ: Bangkok 2027" max=${30} hint=${!old && same ? `${same} khoản đang có nhãn này sẽ được tính vào chuyến.` : 'Tên này cũng là nhãn của các khoản.'} />
     <${Pick} id="p-c" label="Loại tiền chọn sẵn" v=${f.cu} on=${cu => setF({cu})} opts=${curs()} />
     <${DateF} id="p-f" label="Ngày đi" v=${f.from} on=${from => setF({from})} /><${DateF} id="p-t" label="Ngày về" v=${f.to} on=${to => setF({to})} />
-    <${Money} id="p-b" label="Ngân sách cả chuyến" v=${f.b} on=${b => setF({b})} hint="Không bắt buộc, tính bằng đồng." /><//>`;
+    <${Money} id="p-b" label="Ngân sách cả chuyến" v=${f.b} on=${b => setF({b})} hint="Không bắt buộc, tính bằng đồng." />
+    ${D.jar && html`<${Pick} id="p-j" label="Trừ vào hũ" v=${D.jar.end(f.j) || ''} on=${j => setF({j})} opts=${[['', 'Theo danh mục của từng khoản'], ...D.jar.list.map(j => [j.id, `${j.n}, còn ${vnd(j.bal)}`])]} /><p class="hint" style="margin-top:-6px">${f.j ? 'Mọi khoản chi của chuyến trừ vào hũ này, kể cả khoản đã ghi. Các hũ khác không bị ảnh hưởng.' : 'Chọn một hũ riêng để chuyến đi không làm âm các hũ hằng tháng.'}</p>`}<//>`;
 };
 /* tách một hóa đơn */
 X.split = ({f}) => {
