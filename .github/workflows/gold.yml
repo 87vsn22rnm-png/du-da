@@ -1,0 +1,38 @@
+# Copies PNJ's public gold prices into the site, next to the app. No user data is involved.
+name: Gold price
+on:
+  schedule:
+    - cron: '17,47 1-11 * * *' # 8:17 to 18:47 in Vietnam
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tools/gold.mjs, .github/workflows/gold.yml]
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: gold
+jobs:
+  gold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: src}
+      - uses: actions/checkout@v4
+        with: {path: site, ref: gh-pages}
+      - name: Get prices, save, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          # a copy of the app gets prices only if it has a data folder: see tools/publish.sh
+          dirs=(); for d in data test/data; do [ -d "$d" ] && dirs+=("$d"); done
+          [ ${#dirs[@]} -gt 0 ] || { echo "No data folder"; exit 0; }
+          node ../src/tools/gold.mjs "${dirs[@]}"
+          git add -A -- "${dirs[@]}"
+          git diff --cached --quiet && { echo "No change"; exit 0; }
+          git config user.name "gold-price"; git config user.email "gold-price@users.noreply.github.com"
+          git commit -qm "Gold price"
+          for i in 1 2 3; do git push && break; [ $i = 3 ] && exit 1; git pull --rebase; done
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
