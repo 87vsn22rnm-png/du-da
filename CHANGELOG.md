@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.2.0 (bản TEST, chờ duyệt)
+## 2.2.0 (1/1/2027)
 **Mới**
 - Nhập sao kê ngân hàng từ file .xlsx, CSV hoặc bảng HTML: tự nhận cột, chọn lại được bằng tay, gom khoản giống nhau và đoán danh mục, nhận ra khoản đã có trong sổ, kiểm tra số dư nối tiếp và so với số dư ví.
 - Rút tiền ATM và chuyển giữa các ví của mình được ghi là chuyển ví, không tính là chi.
