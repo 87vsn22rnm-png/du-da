@@ -1,5 +1,6 @@
 # never commit a real ledger, an export or a key
 *.xlsx
+*.xls
 *.csv
 *.ics
 *sao-luu*

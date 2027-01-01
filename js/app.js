@@ -1,5 +1,5 @@
-const {html, render, useEffect} = htmPreact;
-const VER = '2.1.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const {html, render, useEffect, useRef} = htmPreact;
+const VER = '2.2.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -658,12 +658,13 @@ X.worth = () => { const w = D.worth, a = owed('lend'), b = owed('borrow'); retur
 /* dự báo dòng tiền */
 X.fore = ({f}) => {
   const n = f.n || 30, w = D.wal.filter(w => !w.x && w.t !== 'saving' && w.t !== 'credit'), b = Core.balances(w, D.tx, today()), start = w.reduce((s, x) => s + b[x.id], 0);
-  const c = Core.forecast({today: today(), n, start, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))}), lost = D.debts.filter(d => d.left && !d.due).length;
+  const ds = Core.dailySpend(D.tx, D.rec, D.wal, today()), inc = ds && f.ds !== 0, c = Core.forecast({today: today(), n, start, daily: inc ? ds.a : 0, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))}), lost = D.debts.filter(d => d.left && !d.due).length;
   return html`<${Sheet} t="Dự báo dòng tiền"><${Seg} label="Số ngày" v=${n} on=${n => setF({n, day: undefined})} opts=${[[30, '30 ngày'], [60, '60 ngày'], [90, '90 ngày']]} />
-    <div class="zone" style="margin-top:14px"><span class="dim">Tiền khả dụng dự kiến ngày ${dm(addD(today(), n))}</span><span class=${c.end < 0 ? 'cout' : ''}><${Fig} n=${c.end} /></span><span>Hiện có ${vnd(start)}, dự kiến vào ${vnd(c.cin)}, ra ${vnd(c.cout)}</span></div>
+    <div class="zone" style="margin-top:14px"><span class="dim">Tiền khả dụng dự kiến ngày ${dm(addD(today(), n))}</span><span class=${c.end < 0 ? 'cout' : ''}><${Fig} n=${c.end} /></span><span>Hiện có ${vnd(start)}, dự kiến vào ${vnd(c.cin)}, ra ${vnd(c.cout)}${inc ? `, chi hằng ngày ${vnd(c.day)}` : ''}</span></div>
+    ${ds && html`<${Tog} t=${`Tính chi hằng ngày, khoảng ${vnd(ds.a)}`} v=${inc} on=${v => setF({ds: v ? 1 : 0})} />`}
     ${c.low.v < 0 && html`<p class="cout" style="padding-top:12px;font-weight:600">Có thể thiếu ${vnd(-c.low.v)} vào ngày ${dm(c.low.d)}.</p>`}
     <${Line} v=${c.line} day=${f.day ?? n} on=${day => setF({day})} />
-    <p class="dim" style="font-size:.92rem">Dự báo chỉ dựa trên số dư, khoản định kỳ, công nợ có hẹn ngày và thẻ đến hạn đã nhập trong app. Chưa gồm chi tiêu hằng ngày, và không phải số dư được bảo đảm.${lost ? ` Có ${lost} khoản vay nợ chưa hẹn ngày nên chưa tính.` : ''}</p>
+    <p class="dim" style="font-size:.92rem">Dự báo chỉ dựa trên số dư, khoản định kỳ, công nợ có hẹn ngày và thẻ đến hạn đã nhập trong app. ${inc ? `Chi hằng ngày là mức trung bình ${ds.weeks} tuần gần nhất, bỏ tuần cao nhất và thấp nhất, không gồm khoản định kỳ. Mua bằng thẻ cũng được trừ ngay.` : ds ? 'Chưa gồm chi tiêu hằng ngày.' : 'Chưa gồm chi tiêu hằng ngày: cần ghi sổ đủ 4 tuần để tính mức trung bình.'} Đây không phải số dư được bảo đảm.${lost ? ` Có ${lost} khoản vay nợ chưa hẹn ngày nên chưa tính.` : ''}</p>
     <${Hd} t="Các khoản dự kiến" />${c.ev.length ? html`<div>${c.ev.map(x => html`<div class="row"><span class="tx"><b>${{lend: 'Thu nợ ', borrow: 'Trả nợ '}[x.kind] || ''}${x.name}</b><span>${dm(x.d)}${x.late ? ', đã quá hạn' : ''}</span></span><span class=${'am ' + (x.a > 0 ? 'cin' : '')}>${hid((x.a > 0 ? '+' : '−') + nf(x.a))}</span></div>`)}</div>` : html`<div class="empty"><b>Chưa có khoản nào</b>Thêm khoản định kỳ ở trang Kế hoạch để dự báo có ý nghĩa.</div>`}<//>`;
 };
 /* one line over the coming days; drag or use the arrow keys to read a day */
@@ -692,17 +693,58 @@ X.closed = ({f}) => {
     <${Hd} t="Số dư lúc chốt" /><div>${wOf(c).map(([, w]) => html`<div class="row"><span class="tx"><b>${w.n}</b><span>${w.r == null ? 'Không nhập số thực tế' : `Thực tế ${vnd(w.r)}`}</span></span><span class="am">${num(w.b)}${w.r != null && html`<span class=${w.r === w.b ? '' : 'cwarn'}>${w.r === w.b ? 'Khớp' : `Lệch ${w.r > w.b ? '+' : ''}${num(w.r - w.b)}`}</span>`}</span></div>`)}</div><br />
     <button type="button" class="btn s cout" onClick=${() => done([cfgOp({close: {[f.id]: null}})], 'Đã xóa bản chốt.', [['cfg', {close: {[f.id]: c}}]])}>Xóa bản chốt này</button><//>`;
 };
+/* Adds many entries at once: a safety copy first, then one write that holds all of them or none, with undo. */
+async function takeIn(list) {
+  const t0 = top().t; setF({busy: 1}); if (!S.demo) try { await box.snap(who(), live(), 'import', Core.countTx(live())); } catch { if (Date.now() - (ls.get('sotc-luu') || 0) > 36e5) return setF({busy: 0, err: 'Chưa tạo được bản giữ lại của sổ nên chưa nhập. Sao lưu ra file trước rồi thử lại.'}); }
+  if (top()?.t !== t0) return false; const now = Date.now(), ops = {}, undo = {}; list.forEach((t, i) => { const m = month(t.d), id = uid() + i.toString(36); (ops[m] ||= {tx: {}}).tx[id] = pack({...t, s: now + i}); (undo[m] ||= {tx: {}}).tx[id] = null; });
+  setF({busy: 0}); return done(Object.entries(ops), `Đã nhập ${list.length} khoản.`, Object.entries(undo));
+}
+/* nhập sao kê ngân hàng: chọn file, app đoán cột, người dùng xem lại rồi mới nhập */
+const COLN = [['d', 'Ngày'], ['n', 'Nội dung'], ['out', 'Tiền ra (ghi nợ)'], ['in', 'Tiền vào (ghi có)'], ['a', 'Số tiền (một cột)'], ['k', 'Loại nợ / có'], ['bal', 'Số dư sau giao dịch']];
+X.bank = ({f}) => {
+  const wl = D.wal.filter(w => !w.x), own = id => { const l = D.tx.filter(t => t.w === id || t.to === id), base = ls.get('sotc-dau'), a = base ? iso(new Date(base)) : ''; return l.reduce((m, t) => !m || t.d < m ? t.d : m, a); };
+  const sigOf = (b, h) => h.head < 0 ? '' : plain(b[h.head].join('|')).slice(0, 300), keep = () => ls.get('sotc-sk') || {};
+  const use = (tabs, i, name) => { const b = tabs[i], h = Core.findCols(b), sig = sigOf(b, h), m = sig && keep()[sig], w = m && wl.some(w => w.id === m.w) ? m.w : (wl.find(w => w.t === 'bank') || wl[0]).id; setF({tabs, tab: i, name, head: h.head, col: m?.col || h.col, sg: m?.sg || '', w, from: own(w), set1: h.head < 0 ? 1 : 0, pick: {}, both: 0, lim: 30}); };
+  const pick = async e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; setF({busy: 1, tabs: null}); try { if (file.size > 1e7) throw new Error('File quá lớn, tối đa 10 MB'); const tabs = await Core.readTables(new Uint8Array(await file.arrayBuffer())); if (top()?.t !== 'bank') return; const i = tabs.findIndex(b => Core.findCols(b).head >= 0); use(tabs, Math.max(0, i), file.name); setF({busy: 0}); } catch (x) { if (top()?.t === 'bank') setF({busy: 0, err: x.name === 'Error' ? x.message : 'Không đọc được file này. Mở bằng Excel, lưu thành .xlsx rồi chọn lại'}); } };
+  const b = f.tabs?.[f.tab], ready = b && f.col.d != null && (f.col.a != null || f.col.out != null || f.col.in != null), memo = useRef({});
+  let p = null, bad = ''; if (ready) { const k = [JSON.stringify([f.head, f.col, f.sg, f.w, f.from]), rev, b]; if (memo.current.k?.every((x, i) => x === k[i])) p = memo.current.p; else try { p = Core.planBank(b, {head: f.head, col: f.col, sg: f.sg, w: f.w, from: f.from}, {txs: D.tx, cats: Object.values(D.cats), wallets: D.wal, today: today()}); memo.current = {k, p}; } catch (x) { bad = x.message; } }
+  const other = k => { const id = k === 'e' ? 'khac' : 'tkhac'; return 'c:' + (D.cats[id] && !D.cats[id].x ? id : catList(k)[0]?.id || ''); };
+  const use1 = (p?.rows || []).filter(r => !r.err && !r.old && (f.both || !r.dup)), groups = new Map(); for (const r of use1) { const id = r.k + r.key; (groups.get(id) || groups.set(id, {id, k: r.k, to: r.to, l: []}).get(id)).l.push(r); }
+  const pickOf = g => f.pick[g.id] ?? (g.to || other(g.k)), gs = [...groups.values()].sort((a, b) => !!a.to - !!b.to || b.l.length - a.l.length), take = gs.flatMap(g => { const v = pickOf(g); return v === 'no' ? [] : g.l.map(r => { const t = {a: r.a, d: r.d, n: r.n}; return v[0] === 'c' ? {...t, k: r.k, c: v.slice(2), w: f.w} : {...t, k: 't', w: r.k === 'e' ? f.w : v.slice(2), to: r.k === 'e' ? v.slice(2) : f.w}; }); });
+  const n = k => (p?.rows || []).filter(k).length, sum = total(take), ch = p?.chain, after = ch && Core.balances(D.wal, [...D.tx, ...take], ch.day)[f.w], ok = p && !p.unsigned && !bad;
+  const run = async () => { const sig = sigOf(b, {head: f.head}), m = {col: f.col, sg: f.sg, w: f.w}; if (await takeIn(take) && sig && !S.demo) { const k = keep(); delete k[sig]; ls.set('sotc-sk', Object.fromEntries([...Object.entries(k), [sig, m]].slice(-8))); } };
+  const name = j => { const x = f.head >= 0 && b[f.head][j], s = b.slice(f.head + 1).find(r => r[j])?.[j]; return `${String.fromCharCode(65 + j % 26)}: ${(x || s || 'trống').slice(0, 30)}`; }, wide = b ? Math.min(40, b.reduce((m, r) => Math.max(m, r.length), 0)) : 0;
+  const opts = g => html`<optgroup label="Danh mục">${catList(g.k).map(c => html`<option value=${'c:' + c.id} selected=${pickOf(g) === 'c:' + c.id}>${c.n}</option>`)}</optgroup><optgroup label=${g.k === 'e' ? 'Chuyển sang ví của mình' : 'Chuyển từ ví của mình'}>${wl.filter(w => w.id !== f.w).map(w => html`<option value=${'t:' + w.id} selected=${pickOf(g) === 't:' + w.id}>${g.k === 'e' ? 'Sang' : 'Từ'} ${w.n}</option>`)}</optgroup><option value="no" selected=${pickOf(g) === 'no'}>Không nhập</option>`;
+  return html`<${Sheet} t="Nhập sao kê" left="Hủy" foot=${ok && take.length > 0 && html`<${Save} t=${f.busy ? 'Đang nhập…' : `Nhập ${take.length} khoản`} off=${f.busy} on=${run} />`}>
+    ${!b && html`<p style="padding-bottom:12px">Tải sao kê dạng Excel (.xlsx) hoặc CSV từ trang web ngân hàng, rồi chọn file ở đây. File chỉ được đọc trên máy này, không gửi đi đâu.</p>`}
+    <label class="btn s" style="position:relative;cursor:pointer"><${Ic} n="i-bank" />${f.busy && !b ? 'Đang đọc…' : b ? 'Chọn file khác' : 'Chọn file sao kê'}<input id="b-file" type="file" accept=".xlsx,.xls,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" aria-label="Chọn file sao kê" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer" onChange=${pick} /></label>
+    ${b && html`<br />${f.tabs.length > 1 && html`<${Pick} id="b-t" label="Trang trong file" v=${String(f.tab)} on=${v => use(f.tabs, +v, f.name)} opts=${f.tabs.map((x, i) => [String(i), `Trang ${i + 1}, ${x.length} dòng`])} />`}
+      <${Pick} id="b-w" label="Sao kê này của ví" v=${f.w} on=${w => setF({w, from: own(w), pick: {}})} opts=${wl.map(w => [w.id, w.n])} />
+      <${DateF} id="b-d" label="Chỉ nhập từ ngày" v=${f.from} on=${from => setF({from})} />
+      <p class="hint" style="margin-top:-8px;padding-bottom:12px">${n(r => r.old) ? `${n(r => r.old)} khoản trước ngày này được bỏ qua. ` : ''}Số dư ban đầu của ví thường đã gồm các khoản cũ, nhập thêm sẽ bị tính hai lần.</p>
+      <button type="button" class="lnk" onClick=${() => setF({set1: f.set1 ? 0 : 1})}>${f.set1 ? 'Ẩn phần chọn cột' : 'Xem hoặc sửa cột'}</button>
+      ${f.set1 ? html`${f.head < 0 && html`<p class="cwarn" style="padding-bottom:10px;font-weight:600">Chưa nhận ra cột trong file này. Chọn giúp app.</p>`}${COLN.map(([k, l]) => html`<${Pick} id=${'b-c-' + k} label=${l} v=${f.col[k] == null ? '' : String(f.col[k])} on=${v => { const col = {...f.col}; if (v === '') delete col[k]; else col[k] = +v; if (v !== '' && k === 'a') { delete col.out; delete col.in; } if (v !== '' && (k === 'out' || k === 'in')) delete col.a; setF({col, pick: {}}); }} opts=${[['', 'Không có'], ...Array.from({length: wide}, (_, j) => [String(j), name(j)])]} />`)}` : ''}
+      ${f.col.a != null && (p?.unsigned || f.sg || f.set1) ? html`<${Pick} id="b-s" label="Dấu của số tiền" v=${f.sg} on=${sg => setF({sg})} opts=${[['', 'Theo dấu trong file'], ['out', 'Tất cả là tiền ra'], ['in', 'Tất cả là tiền vào'], ['flip', 'Ngược dấu: số dương là tiền ra']]} />` : ''}
+      ${bad && html`<p class="cout">${bad}</p>`}${p?.unsigned && html`<p class="cwarn" style="font-weight:600">File không cho biết khoản nào là tiền ra, tiền vào. Chọn ở mục Dấu của số tiền.</p>`}
+      ${ok && !p.rows.length && html`<div class="empty"><b>Không thấy giao dịch nào</b>Kiểm tra lại cột ngày và cột số tiền.</div>`}
+      ${ok && p.rows.length > 0 && html`<${Hd} t="Xem trước" /><div><${Fact} t="Sẽ nhập" v=${take.length} /><${Fact} t="Đã có trong sổ" v=${n(r => r.dup && !r.old)} c=${n(r => r.dup && !r.old) ? 'cwarn' : ''} />${n(r => r.err) > 0 && html`<${Fact} t="Có lỗi, bỏ qua" v=${n(r => r.err)} c="cout" />`}<${Fact} t="Tổng thu, tổng chi" v=${`${num(sum.i)}, ${num(sum.e)}`} />
+        ${ch && html`<${Fact} t="Số dư trong file" v=${ch.bad ? 'Không nối tiếp' : 'Khớp từng dòng'} c=${ch.bad ? 'cout' : 'cin'} />`}</div>
+        ${ch?.bad > 0 && html`<p class="cout" style="padding-top:10px">Có ${ch.bad} chỗ số dư không khớp với số tiền. File có thể thiếu dòng, hoặc chọn sai cột tiền ra, tiền vào.</p>`}
+        ${ch && !ch.bad && html`<p class=${after === ch.last ? 'cin' : 'cwarn'} style="padding-top:10px">${after === ch.last ? `Sau khi nhập, số dư ví đến ngày ${dm(ch.day)} khớp sao kê: ${vnd(ch.last)}.` : `Đến ngày ${dm(ch.day)}, sổ sẽ ghi ${vnd(after)}, sao kê ghi ${vnd(ch.last)}. Lệch ${vnd(Math.abs(after - ch.last))}. App không tự sửa số dư.`}</p>`}
+        ${p.us && html`<p class="cwarn" style="padding-top:10px">Ngày trong file được đọc theo kiểu tháng trước, ngày sau.</p>`}${p.other > 0 && html`<p class="dim" style="padding-top:10px">${p.other} dòng không phải giao dịch, như tiêu đề hoặc tổng cộng.</p>`}
+        ${n(r => r.dup && !r.old) > 0 && html`<${Tog} t="Nhập cả khoản đã có trong sổ" v=${f.both} on=${v => setF({both: v ? 1 : 0})} />`}
+        ${gs.length > 0 && html`<${Hd} t="Xếp vào mục nào" /><p class="dim" style="padding-bottom:6px">Khoản giống nhau được gom lại. Chưa chắc thì app để ở mục khác và xếp lên đầu.</p>`}
+        ${gs.slice(0, f.lim).map(g => html`<div class="bk1"><div class="l"><b>${g.l[0].n || 'Không có nội dung'}</b><span class=${'am ' + (g.k === 'i' ? 'cin' : '')}>${hid((g.k === 'i' ? '+' : '−') + nf(g.l.reduce((s, r) => s + r.a, 0)))}</span></div><p class=${!g.to && f.pick[g.id] == null ? 'cwarn' : 'dim'}>${g.l.length > 1 ? `${g.l.length} khoản` : dm(g.l[0].d)}${!g.to && f.pick[g.id] == null ? ', chưa rõ mục' : ''}</p><div class="sel"><select aria-label=${`Mục cho ${g.l[0].n || 'khoản này'}`} value=${pickOf(g)} onChange=${e => setF({pick: {...f.pick, [g.id]: e.target.value}})}>${opts(g)}</select><${Ic} n="b-caret-down" /></div></div>`)}
+        ${gs.length > f.lim && html`<button type="button" class="lnk" onClick=${() => setF({lim: f.lim + 60})}>Xem thêm ${gs.length - f.lim} nhóm</button>`}
+        ${n(r => r.err) > 0 && html`<div class="day"><span>Dòng có lỗi</span></div>${p.rows.filter(r => r.err).slice(0, 50).map(r => html`<div class="row"><span class="tx"><b>${r.n || 'Không có nội dung'}</b><span class="cout">${dm(r.d)}, ${r.err.toLowerCase()}</span></span></div>`)}`}`}`}<//>`;
+};
 /* nhập CSV */
 X.csv = ({f}) => {
   const pick = async e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try {
     if (file.size > 5e6) throw new Error('File quá lớn, tối đa 5 MB'); let s; try { s = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()); } catch { throw new Error('File không phải UTF-8. Trong Excel chọn Lưu thành, kiểu CSV UTF-8'); }
     const l = Core.planCsv(s, {cats: Object.values(D.cats), wallets: D.wal, txs: D.tx, today: today(), alias: {'lam them': cat('them').n}}); if (!l.length) throw new Error('File chỉ có dòng tiêu đề'); setF({l, name: file.name, both: 0}); } catch (x) { setF({l: null, err: x.message}); } };
   const l = f.l || [], bad = l.filter(x => x.err), dup = l.filter(x => x.dup), ok = l.filter(x => !x.err && (f.both || !x.dup)), sum = total(ok.map(x => x.t));
-  const run = async () => {
-    setF({busy: 1}); if (!S.demo) try { await box.snap(who(), live(), 'import', Core.countTx(live())); } catch { if (Date.now() - (ls.get('sotc-luu') || 0) > 36e5) return setF({busy: 0, err: 'Chưa tạo được bản giữ lại của sổ nên chưa nhập. Sao lưu ra file trước rồi thử lại.'}); }
-    const now = Date.now(), ops = {}, undo = {}; ok.forEach(({t}, i) => { const m = month(t.d), id = uid() + i.toString(36); (ops[m] ||= {tx: {}}).tx[id] = pack({...t, s: now + i}); (undo[m] ||= {tx: {}}).tx[id] = null; });
-    setF({busy: 0}); done(Object.entries(ops), `Đã nhập ${ok.length} khoản.`, Object.entries(undo));
-  };
+  const run = () => takeIn(ok.map(x => x.t));
   return html`<${Sheet} t="Nhập từ file CSV" left="Hủy" foot=${ok.length > 0 && html`<${Save} t=${f.busy ? 'Đang nhập…' : `Nhập ${ok.length} khoản`} off=${f.busy} on=${run} />`}>
     <p class="dim" style="padding-bottom:12px">Tên ví và danh mục trong file phải giống trong app. Khoản đã có trong sổ không bị thay đổi.</p>
     <label class="btn s" style="position:relative;cursor:pointer"><${Ic} n="r-receipt" />${f.name ? 'Chọn file khác' : 'Chọn file CSV'}<input id="c-file" type="file" accept=".csv,text/csv,text/plain" aria-label="Chọn file CSV" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer" onChange=${pick} /></label>
@@ -975,6 +1017,7 @@ X.set = ({f}) => {
     <${Tog} t="Mở app là hiện bàn phím ghi tiền" v=${ls.get('sotc-nhanh')} on=${v => { ls.set('sotc-nhanh', v || null); paint(); }} />
     <div>${item('r-wallet', 'Ví tiền', 'Thêm, sửa số dư, ẩn ví', () => push('wals'))}${item('r-tag', 'Danh mục', 'Đổi tên, đổi hình, thêm mới', () => push('cats'))}
     ${DL ? item('r-download-simple', 'Xuất ra Excel', f.msg || `${D.tx.length} khoản, kèm tổng từng tháng`, exportX) : item('r-copy', 'Sao chép để dán vào Excel', f.msg || `${D.tx.length} khoản`, copyT)}
+    ${item('r-receipt', 'Nhập sao kê ngân hàng', 'Từ file Excel hoặc CSV của ngân hàng', () => push('bank'))}
     ${item('r-note-pencil', 'Nhập từ file CSV', 'Đưa giao dịch từ Excel vào sổ', () => push('csv'))}
     ${!S.demo && item('r-copy', 'Sao lưu ngay', f.bk || (ls.get('sotc-luu') ? `Lần gần nhất ${when(ls.get('sotc-luu'))}` : 'Lưu một file vào Tệp hoặc iCloud'), () => push('bk'))}
     <${FileRow} />
@@ -989,7 +1032,7 @@ async function wipeAll() {
   try {
     if (L.mode === 'cloud') { for (const id of Object.keys(live())) await L.db.doc(`${L.base}/${id}`).delete(); }
     const me = who(); clearTimeout(mT); await box.clear(me).catch(() => {});
-    L.docs = {}; L.pend = {}; L.orig = {}; L.conf = []; L.raw = null; L.copied = 0; ls.set('sotc-may', null); ls.set('sotc-mk', null); ls.set('sotc-luu', null); ls.set('sotc-dau', Date.now());
+    L.docs = {}; L.pend = {}; L.orig = {}; L.conf = []; L.raw = null; L.copied = 0; ls.set('sotc-may', null); ls.set('sotc-mk', null); ls.set('sotc-sk', null); ls.set('sotc-luu', null); ls.set('sotc-dau', Date.now());
     if (L.mode === 'cloud') { saveQueue({}, {}); ls.set('sotc-xd-' + L.base, null); }
     if (L.mode === 'broken') L.mode = 'local';
     S.demo = null; S.sheets = []; go('home'); change(); return true;

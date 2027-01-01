@@ -30,6 +30,9 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.2
+Sổ không đổi cấu trúc, file sao lưu dùng chung với V2.1. Thêm khóa `sotc-sk`: cách đọc cột của 8 mẫu sao kê gần nhất, không chứa giao dịch.
+
 ## Chuyển sổ từ app trong Claude sang
 1. App trong Claude chỉ xuất được Excel, không có nút sao lưu JSON. Nhờ Claude đọc sổ của app đó và tạo file sao lưu `.json`. File này chứa số liệu thật: không đưa lên GitHub.
 2. Mở Dư Dả **bằng icon ngoài màn hình chính**.

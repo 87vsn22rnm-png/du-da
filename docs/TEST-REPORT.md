@@ -1,5 +1,21 @@
 # Báo cáo kiểm thử
 
+## 2.2.0
+24/24 test tính toán, 56/56 test trên app. Các mục của bản trước chạy lại đều PASS.
+
+| Mục mới | Kết quả |
+|---|---|
+| Đọc .xlsx (tạo bằng openpyxl), CSV, UTF-16, bảng HTML | PASS |
+| Nhận cột, chọn cột bằng tay, số tiền không có dấu, tháng trước ngày sau | PASS |
+| Nhận khoản đã có, nhập lại cùng file không trùng, hoàn tác cả lần nhập | PASS |
+| Lỗi bộ nhớ khi nhập: sổ không đổi | PASS |
+| So số dư, không tự sửa | PASS |
+| File 3.000 dòng | PASS |
+| Dự báo có chi hằng ngày | PASS |
+| Nâng cấp từ V1.0, V2.0, V2.1 đã cài | PASS |
+| File sao kê thật của từng ngân hàng | NOT TESTED |
+| Chọn file trên iPhone, Android thật | NOT TESTED |
+
 ## 2.1.0
 19/19 test tính toán, 49/49 test trên app, cùng môi trường như bên dưới. Toàn bộ 28 mục của 2.0.0 chạy lại đều PASS.
 

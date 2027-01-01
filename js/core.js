@@ -135,9 +135,18 @@ function forecast(c) {
   for (const d of c.debts) if (d.left > 0 && d.due) add(d.due, d.dir === 'lend' ? d.left : -d.left, d.who, d.dir);
   for (const k of c.cards) if (k.bill > 0 && k.due) add(k.due, -k.bill, k.n, 'card');
   ev.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : b.a - a.a);
-  const line = []; let v = c.start, j = 0, low = {d: c.today, v}, cin = 0, cout = 0;
-  for (let i = 0; i <= c.n; i++) { const d = addD(c.today, i); for (; j < ev.length && ev[j].d === d; j++) { v += ev[j].a; ev[j].a > 0 ? cin += ev[j].a : cout -= ev[j].a; } line.push(v); if (v < low.v) low = {d, v}; }
-  return {ev, line, end: v, low, cin, cout};
+  const line = [], daily = c.daily || 0; let v = c.start, j = 0, low = {d: c.today, v}, cin = 0, cout = 0;
+  for (let i = 0; i <= c.n; i++) { const d = addD(c.today, i); if (i) v -= daily; for (; j < ev.length && ev[j].d === d; j++) { v += ev[j].a; ev[j].a > 0 ? cin += ev[j].a : cout -= ev[j].a; } line.push(v); if (v < low.v) low = {d, v}; }
+  return {ev, line, end: v, low, cin, cout, day: daily * c.n};
+}
+/* Everyday spending per day, from up to twelve full weeks ending yesterday, without the dearest and the cheapest week.
+   Left out: what a recurring item stands for, as the forecast already has it. null until four full weeks are on record. */
+function dailySpend(txs, rec, wallets, today) {
+  const on = new Set(wallets.filter(w => !w.x && w.t !== 'saving').map(w => w.id)), e = txs.filter(t => t.k === 'e' && t.d < today && on.has(t.w)); if (!e.length) return null;
+  const first = e.reduce((a, t) => t.d < a ? t.d : a, today), weeks = Math.min(12, Math.floor(days(first, today) / 7)); if (weeks < 4) return null;
+  const fixed = rec.filter(r => r.k === 'e'), is = t => t.r || fixed.some(r => r.c === t.c && (r.a === t.a || (r.n && plain(r.n) === plain(t.n)))), sum = Array(weeks).fill(0);
+  for (const t of e) { const k = Math.floor((days(t.d, today) - 1) / 7); if (k < weeks && !is(t)) sum[k] += t.a; }
+  const mid = sum.sort((a, b) => a - b).slice(1, -1); return {a: Math.round(mid.reduce((s, x) => s + x, 0) / mid.length / 7000) * 1000, weeks};
 }
 
 /* ---------- closing a period ---------- */
@@ -290,5 +299,114 @@ function makeIcs(l, {before = 0, now = new Date()} = {}) {
     ...l.flatMap(x => ['BEGIN:VEVENT', `UID:${x.id}@du-da`, `DTSTAMP:${stamp}`, `SEQUENCE:${seq}`, `DTSTART;VALUE=DATE:${day(x.d)}`, `DTEND;VALUE=DATE:${day(addD(x.d, 1))}`, ...(x.f ? [`RRULE:${rule(x)}`] : []), `SUMMARY:${txt(x.name)}${x.a ? txt(`: ${String(x.a).replace(/\B(?=(\d{3})+$)/g, '.')} đ`) : ''}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${txt(x.name)}`, `TRIGGER:${trig}`, 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR'].map(line).join('\r\n') + '\r\n';
 }
 
-return {readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+/* ---------- bank statements ---------- */
+const MAXOUT = 6e7;
+async function inflate(u) {
+  const rd = new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; n += value.length; if (n > MAXOUT) { rd.cancel(); throw new Error('File quá lớn'); } parts.push(value); }
+  const out = new Uint8Array(n); let i = 0; for (const p of parts) { out.set(p, i); i += p.length; } return out;
+}
+/* the text files inside a zip that want() asks for */
+async function unzip(u, want) {
+  const v = new DataView(u.buffer, u.byteOffset, u.length), out = {}; let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('File Excel bị hỏng');
+  for (let i = 0, p = v.getUint32(e + 16, true); i < v.getUint16(e + 10, true); i++) {
+    if (v.getUint32(p, true) !== 0x02014b50) throw new Error('File Excel bị hỏng');
+    const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)).replace(/^\//, '');
+    if (want(name)) { const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = u.subarray(s, s + size); if (how && how !== 8) throw new Error('File Excel bị hỏng'); out[name] = new TextDecoder().decode(how ? await inflate(raw) : raw); }
+    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
+}
+const unxml = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&(?:#x([\da-f]{1,6})|#(\d{1,7})|(\w+));/gi, (m, h, d, n) => { if (n) return {lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' '}[n.toLowerCase()] ?? m; const c = h ? parseInt(h, 16) : +d; return c < 0x110000 ? String.fromCodePoint(c) : ''; });
+const attr = (s, k) => new RegExp(`(?:^|\\s)${k}\\s*=\\s*["']([^"']*)["']`).exec(s)?.[1];
+/* A number cell keeps whole numbers only as digits; anything with a fraction gets two decimals, so that it can never be read as thousands. */
+const numCell = s => { const n = Number(s); return s === '' || !isFinite(n) ? s : Number.isInteger(n) ? String(n) : n.toFixed(2); };
+function readXml(sheet, shared) {
+  const rows = [], text = s => [...s.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(m => unxml(m[1])).join('');
+  for (const m of sheet.matchAll(/<(?:\w+:)?row(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) {
+    const row = []; for (const c of (m[2] || '').matchAll(/<(?:\w+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+      const a = c[1] || '', ref = /^[A-Z]{1,3}/.exec(attr(a, 'r') || ''), i = ref ? [...ref[0]].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1 : row.length, ty = attr(a, 't'), v = /<(?:\w+:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?v>/.exec(c[2] || '')?.[1];
+      if (i < 200) row[i] = ty === 's' ? shared[+v] ?? '' : ty === 'inlineStr' ? text(c[2] || '') : v == null ? '' : ty === 'str' || ty === 'd' || ty === 'b' || ty === 'e' ? unxml(v) : numCell(v);
+    }
+    rows[(+attr(m[1] || '', 'r') || rows.length + 1) - 1] = Array.from(row, x => x ?? ''); if (rows.length > 20000) throw new Error('File quá dài');
+  }
+  return Array.from(rows, r => r || []);
+}
+/* any statement file as tables of text: .xlsx, .csv, or the HTML table some banks name .xls */
+async function readTables(u) {
+  const sig = [...u.subarray(0, 4)].map(x => p2(x.toString(16))).join('');
+  if (sig === '25504446') throw new Error('Chưa đọc được PDF. Tải sao kê dạng Excel hoặc CSV từ trang ngân hàng');
+  if (sig === 'd0cf11e0') throw new Error('File .xls kiểu cũ hoặc có mật khẩu. Mở bằng Excel, lưu thành .xlsx không mật khẩu rồi chọn lại');
+  let out;
+  if (sig.startsWith('504b')) {
+    const f = await unzip(u, n => /^xl\/(sharedStrings\.xml|worksheets\/[^/]+\.xml)$/i.test(n)), k = Object.keys(f), sh = k.find(n => /sharedStrings/i.test(n));
+    const shared = sh ? [...f[sh].matchAll(/<(?:\w+:)?si(?:\s[^>]*)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g)].map(m => [...(m[1] || '').replace(/<(?:\w+:)?rPh[\s\S]*?<\/(?:\w+:)?rPh>/g, '').matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(x => unxml(x[1])).join('')) : [];
+    out = k.filter(n => n !== sh).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(n => readXml(f[n], shared));
+  } else {
+    let s; const le = sig.startsWith('fffe'), be = sig.startsWith('feff'); try { s = new TextDecoder(le ? 'utf-16le' : be ? 'utf-16be' : 'utf-8', {fatal: true}).decode(u); } catch { throw new Error('File không phải UTF-8. Mở bằng Excel, lưu thành .xlsx rồi chọn lại'); }
+    if (/<table[\s>]/i.test(s.slice(0, 200000))) out = [[...s.matchAll(/<tr[\s>][\s\S]*?<\/tr>/gi)].map(m => [...m[0].matchAll(/<t[dh](?:\s[^>]*)?>([\s\S]*?)<\/t[dh]>/gi)].map(c => unxml(c[1].replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ''))))];
+    else { const head = s.split(/\r?\n/).slice(0, 40).join('\n'), n = c => head.split(c).length, sep = [';', '\t', ','].reduce((a, b) => n(b) > n(a) ? b : a); out = [readCsv(/^\uFEFF?sep=/i.test(s) ? s : `sep=${sep}\n` + s.replace(/^\uFEFF/, '')).map(x => x.r)]; }
+  }
+  out = out.map(rows => rows.map(r => r.map(x => String(x).replace(/\s+/g, ' ').trim()))).filter(rows => rows.some(r => r.some(Boolean))); if (!out.length) throw new Error('File không có dòng nào'); return out;
+}
+/* which column is which, by the names banks use; the accents decide for the one-word "Nợ" and "Có" */
+const HEAD = {
+  d: /ngay (giao dich|gd|hieu luc|hach toan|thuc hien|ghi so|ct|chung tu)|transaction date|trans\.? date|tnx date|posting date|^ngay$|^date$|thoi gian/, n: /noi dung|dien giai|mo ta|description|detail|chi tiet|remark/,
+  out: /ghi no|phat sinh no|\bno\b ?[\/(] ?(debit|dr)|debit|tien ra|tien rut|withdraw/, in: /ghi co|phat sinh co|\bco\b ?[\/(] ?(credit|cr)|credit|tien vao|tien gui vao|deposit/, a: /so tien|amount/, bal: /so du|balance/, k: /^(loai|loai gd|loai giao dich|dau|d\/c|dr\/cr|no\/co|type)$/};
+function findCols(rows) {
+  let best = {head: -1, col: {}, n: 0};
+  rows.slice(0, 60).forEach((r, i) => {
+    const col = {}; r.forEach((x, j) => { if (!x || x.length > 60) return; const s = plain(x), raw = nfc(x), hit = raw === 'nợ' ? 'out' : raw === 'có' ? 'in' : ['k', 'bal', 'out', 'in', 'd', 'n', 'a'].find(k => HEAD[k].test(s)); if (hit && col[hit] == null) col[hit] = j; });
+    if (col.a != null && col.out != null && col.in != null) delete col.a;
+    const n = (col.d != null) * 3 + (col.n != null) + (col.a != null || col.out != null || col.in != null) * 3 + (col.bal != null) * .5 + (col.out != null && col.in != null); if (n > best.n) best = {head: i, col, n};
+  });
+  return best.n >= 6 ? {head: best.head, col: best.col} : {head: -1, col: {}};
+}
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/* a day as banks write it, the time after it ignored; us = month first */
+function bankDate(s, us) {
+  let m, y, a, b; s = s.trim(); if (/^\d{5}(\.\d+)?$/.test(s) && +s > 30000 && +s < 70000) return addD('1899-12-30', Math.floor(+s));
+  if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(s))) [, y, b, a] = m; else if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?![\d])/.exec(s))) { [, a, b, y] = m; if (us) [a, b] = [b, a]; } else if ((m = /^(\d{1,2})[- ]([a-z]{3})[a-z]*[- ,]+(\d{4}|\d{2})(?!\d)/i.exec(s))) { a = m[1]; b = MON.indexOf(m[2].toLowerCase()) + 1; y = m[3]; } else return null;
+  const d = `${y.length === 2 ? '20' + y : y}-${p2(b)}-${p2(a)}`; return okDate(d) ? d : null;
+}
+/* a signed amount; null when unclear, 0 when the cell says nothing */
+function bankMoney(s) {
+  s = s.replace(/\u2212/g, '-').replace(/\s|vnđ|vnd|đ|₫/gi, ''); if (/^[-+]?(0([.,]0+)?)?$/.test(s)) return 0; let g = 1, m;
+  if ((m = /^\((.+)\)$/.exec(s))) { g = -1; s = m[1]; } else if ((m = /^([-+])(.+)$/.exec(s)) || (m = /^(.+)([-+])$/.exec(s) && [0, s.slice(-1), s.slice(0, -1)])) { g = m[1] === '-' ? -1 : 1; s = m[2]; }
+  const v = csvMoney(s); return v ? g * v : null;
+}
+/* what stays the same in a payee's line from month to month: no numbers, codes or marks */
+const noteKey = s => plain(s).split(/[^\p{L}\p{N}]+/u).filter(w => w && !/\d/.test(w)).join(' ');
+/* m: {head, col, sg: '' by sign | 'out' | 'in' | 'flip', w wallet id, from first day taken}; c: {txs, cats, wallets, today}.
+   Gives every row with what it seems to be. Nothing is decided for good here and the ledger is not touched. */
+function planBank(table, m, c) {
+  const col = m.col, g = (r, k) => col[k] == null ? '' : r[col[k]] || '', body = table.slice(m.head + 1), us = (() => { let a = 0, b = 0; for (const r of body) { const x = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d/.exec(g(r, 'd')); if (x) { a += x[1] > 12; b += x[2] > 12; } } return b > 0 && !a; })();
+  if (body.length > 5000) throw new Error('File quá dài. Chia nhỏ theo tháng, mỗi file tối đa 5.000 dòng');
+  const rows = []; let other = 0, signs = 0, sums = 0;
+  body.forEach((r, i) => {
+    const d = bankDate(g(r, 'd'), us), note = g(r, 'n').slice(0, 80).trim(); let v, err = '';
+    if (col.out != null || col.in != null) { const o = bankMoney(g(r, 'out')), n = bankMoney(g(r, 'in')); v = o === null || n === null ? null : o && n ? null : o ? -Math.abs(o) : Math.abs(n); }
+    else { v = bankMoney(g(r, 'a')); const k = plain(g(r, 'k')); if (v) { sums++; if (k && /^(-|d|dr|debit|no|ghi no|chi|tien ra)$/.test(k)) { v = -Math.abs(v); signs++; } else if (k && /^(\+|c|cr|credit|co|ghi co|thu|tien vao)$/.test(k)) { v = Math.abs(v); signs++; } else { if (/^[-+(\u2212]|[-+]$/.test(g(r, 'a').trim())) signs++; if (m.sg === 'out') v = -Math.abs(v); if (m.sg === 'in') v = Math.abs(v); if (m.sg === 'flip') v = -v; } } }
+    if (!d) { if (r.some(Boolean)) other++; return; }
+    if (v === null) err = 'Số tiền không rõ'; else if (!v) { other++; return; } else if (d > c.today) err = 'Ngày ở tương lai'; else if (d < '2000-01-01') err = 'Ngày quá xa';
+    rows.push({line: m.head + i + 2, d, v: v || 0, a: Math.abs(v || 0), k: v < 0 ? 'e' : 'i', n: note, key: noteKey(note), bal: col.bal == null ? null : bankSum(g(r, 'bal')), err});
+  });
+  /* do the balances run on from row to row? shows a wrong column, a missing line or swapped in and out */
+  let chain = null; const b = rows.filter(r => !r.err && r.bal != null);
+  if (b.length > 1 && b.length === rows.length) { let up = 0, down = 0; for (let i = 1; i < b.length; i++) { if (b[i].bal !== b[i - 1].bal + b[i].v) up++; if (b[i - 1].bal !== b[i].bal + b[i - 1].v) down++; } const asc = up === down ? b[0].d <= b[b.length - 1].d : up < down, z = asc ? b[b.length - 1] : b[0]; chain = {bad: Math.min(up, down), last: z.bal, day: z.d}; }
+  /* one entry already in the ledger answers for one row: same wallet, same amount and direction, nearest day within three */
+  const have = []; for (const t of c.txs) { const v = t.k === 't' ? (t.to === m.w ? t.a : t.w === m.w ? -t.a : 0) : t.w === m.w ? (t.k === 'i' ? t.a : t.k === 'e' ? -t.a : t.a * t.o) : 0; if (v) have.push({v, d: t.d}); }
+  const by = {}; for (const h of have) (by[h.v] ||= []).push(h);
+  for (let gap = 0; gap <= 3; gap++) for (const r of rows) if (!r.err && !r.dup) { const h = (by[r.v] || []).find(h => !h.used && Math.abs(days(h.d, r.d)) === gap); if (h) { h.used = true; r.dup = true; } }
+  for (const r of rows) r.old = !r.err && !!m.from && r.d < m.from;
+  /* a first guess: what the same line was filed as before, a cash withdrawal, then the words in it */
+  const open = c.cats.filter(x => !x.x), past = {}; for (const t of c.txs) { const k = noteKey(t.n || ''); if (!k) continue; let v, s; if (t.k === 'e' || t.k === 'i') { if (!open.some(x => x.id === t.c)) continue; v = 'c:' + t.c; s = t.k; } else if (t.k === 't' && (t.w === m.w || t.to === m.w)) { v = 't:' + (t.w === m.w ? t.to : t.w); s = t.w === m.w ? 'e' : 'i'; } else continue; const o = past[s + k] ||= {}; o[v] = (o[v] || 0) + 1; }
+  const cash = c.wallets.filter(w => w.t === 'cash' && !w.x && w.id !== m.w), memo = {};
+  for (const r of rows) { const id = r.k + r.key; r.to = memo[id] ??= (r.key && Object.entries(past[id] || {}).sort((a, b) => b[1] - a[1])[0]?.[0]) || (r.k === 'e' && cash.length === 1 && /\b(atm|rut tien|withdrawal)\b/.test(r.key) ? 't:' + cash[0].id : '') || (() => { const q = readQuick(r.key, {cats: c.cats.filter(x => x.k === r.k), wallets: [], txs: [], today: c.today, k: r.k}); return q.c ? 'c:' + q.c : ''; })(); }
+  return {rows, other, chain, unsigned: sums > 0 && !signs && !m.sg, us};
+}
+/* a balance may be zero or below */
+const bankSum = s => s.trim() === '' ? null : bankMoney(s);
+
+return {dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });

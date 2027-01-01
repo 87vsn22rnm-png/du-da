@@ -20,6 +20,13 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.2**
+- [ ] Tải một file sao kê từ ngân hàng, vào Cài đặt, Nhập sao kê ngân hàng. Các cột ngày, nội dung, tiền ra, tiền vào đúng.
+- [ ] Dòng "Số dư trong file" báo khớp. Sửa mục cho vài nhóm rồi nhập.
+- [ ] Nhập lại cùng file: báo đã có trong sổ, không nhập thêm.
+- [ ] Hoàn tác ngay sau khi nhập: sổ trở về như cũ.
+- [ ] Dự báo dòng tiền: bật, tắt chi hằng ngày (cần ghi sổ đủ 4 tuần).
+
 **Mới ở 2.1**
 - [ ] Bấm dấu cộng, gõ "cà phê 35k hôm qua" vào ô ghi chú, bấm Xong rồi Lưu. Đúng số tiền, mục Cà phê, ngày hôm qua.
 - [ ] Thử nút micro trên bàn phím: đọc "đổ xăng năm mươi nghìn", xem số tiền có đúng không.

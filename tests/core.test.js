@@ -87,3 +87,38 @@ test('calendar: rules, folding, escapes', () => {
   A.match(s, /RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1\r\n/); A.match(s, /RRULE:FREQ=MONTHLY;BYMONTHDAY=5\r\n/); A.match(s, /BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1/); A.match(s, /SUMMARY:Tiền nhà\\, điện\\; nước: 3\.500\.000 đ/); A.match(s, /TRIGGER:-PT15H/); A.match(s, /DTEND;VALUE=DATE:20270201/);
   A.ok(s.split('\r\n').every(l => Buffer.byteLength(l) <= 75)); A.ok(s.replace(/\r\n /g, '').includes('ắ'.repeat(40))); A.ok(!/[^\r]\n/.test(s)); A.match(C.makeIcs([{id: 'a', name: 'x', d: '2027-01-01'}]), /TRIGGER:PT9H/);
 });
+test('everyday spending: full weeks, extremes out, recurring left to the forecast', () => {
+  const w = [{id: 'nh', t: 'bank'}, {id: 'q', t: 'saving'}], day = i => C.addD('2026-12-15', -i), tx = []; for (let i = 1; i <= 42; i++) tx.push({k: 'e', a: 100000, w: 'nh', c: 'an', d: day(i)});
+  A.deepEqual(C.dailySpend(tx, [], w, '2026-12-15'), {a: 100000, weeks: 6}); tx.push({k: 'e', a: 30000000, w: 'nh', c: 'mua', d: day(3)}, {k: 'e', a: 5000000, w: 'nh', c: 'nha', r: 'r1:x', d: day(10)}, {k: 'e', a: 5000000, w: 'nh', c: 'nha', n: 'Tiền nhà', d: day(20)}, {k: 'e', a: 9e6, w: 'q', c: 'an', d: day(20)}, {k: 'e', a: 9e6, w: 'nh', c: 'an', d: '2026-12-15'});
+  A.equal(C.dailySpend(tx, [{k: 'e', c: 'nha', n: 'Tiền nhà', a: 5000000}], w, '2026-12-15').a, 100000); A.equal(C.dailySpend(tx.slice(0, 20), [], w, '2026-12-15'), null); A.equal(C.dailySpend([], [], w, '2026-12-15'), null);
+  const f = C.forecast({today: '2026-12-15', n: 30, start: 5000000, daily: 100000, wallets: w, txs: [], rec: [], debts: [], cards: []}); A.deepEqual([f.end, f.line[0], f.line[1], f.day, f.low.d], [2000000, 5000000, 4900000, 3000000, '2027-01-14']);
+});
+test('bank: dates and amounts', () => {
+  for (const [s, d] of [['01/12/2026 10:20:30', '2026-12-01'], ['1-12-26', '2026-12-01'], ['2026-12-01T10:00', '2026-12-01'], ['01-DEC-2026', '2026-12-01'], ['46357', '2026-12-01'], ['46357.43', '2026-12-01'], ['32/12/2026', null], ['Tổng', null], ['12345678', null]]) A.equal(C.bankDate(s), d, s);
+  for (const [s, v] of [['-50,000', -50000], ['+1.250.000 VND', 1250000], ['(50,000.00)', -50000], ['50,000-', -50000], ['', 0], ['0', 0], ['0.00', 0], ['-', 0], ['1234.57', null], ['abc', null], ['1,250,000.00', 1250000], ['−50.000 đ', -50000]]) A.equal(C.bankMoney(s), v, s);
+});
+const BC = {today: '2026-12-31', cats: [{id: 'an', n: 'Ăn uống', k: 'e'}, {id: 'xe', n: 'Đi lại', k: 'e'}, {id: 'khac', n: 'Chi khác', k: 'e'}, {id: 'luong', n: 'Lương', k: 'i'}], wallets: [{id: 'nh', n: 'NH', t: 'bank'}, {id: 'tm', n: 'TM', t: 'cash'}], txs: []};
+const csv = s => C.readTables(new TextEncoder().encode(s));
+test('bank: two columns, title rows, totals, balance check, guesses', async () => {
+  const [t] = await csv('NGÂN HÀNG MẪU,,,,\nSố tài khoản,000,,,\n,,,,\nSTT,Ngày giao dịch/ Transaction date,Ghi nợ/ Debit,Ghi có/ Credit,Số dư/ Balance,Nội dung/ Description\n1,01/12/2026 08:00,"50,000",,"950,000",GRAB 123ABC\n2,02/12/2026,,"15,000,000","15,950,000",CTY X TRA LUONG T11\n3,03/12/2026,"2,000,000",0,"13,950,000",RUT TIEN ATM 0099\n4,04/12/2026,"70,000",,"13,880,000",NGUYEN VAN A 77 chuyen tien\n,Tổng cộng,"2,120,000","15,000,000",,\n'), h = C.findCols(t);
+  A.deepEqual(h, {head: 3, col: {d: 1, out: 2, in: 3, bal: 4, n: 5}}.head === 3 ? h : 0); A.deepEqual(h.col, {d: 1, out: 2, in: 3, bal: 4, n: 5});
+  const p = C.planBank(t, {...h, w: 'nh'}, BC); A.deepEqual(p.rows.map(r => [r.k, r.a, r.to]), [['e', 50000, 'c:xe'], ['i', 15000000, 'c:luong'], ['e', 2000000, 't:tm'], ['e', 70000, '']]); A.deepEqual(p.chain, {bad: 0, last: 13880000, day: '2026-12-04'}); A.equal(p.other, 1);
+  A.equal(C.planBank(t, {...h, col: {...h.col, out: 3, in: 2}, w: 'nh'}, BC).chain.bad, 3);
+  const c = {...BC, txs: [{k: 'e', a: 70000, w: 'nh', c: 'an', d: '2026-12-05', n: 'nguyen van a 12 chuyen tien'}, {k: 't', a: 2000000, w: 'nh', to: 'tm', d: '2026-12-03'}, {k: 'e', a: 50000, w: 'tm', c: 'an', d: '2026-12-01'}]}, q = C.planBank(t, {...h, w: 'nh', from: '2026-12-02'}, c);
+  A.deepEqual(q.rows.map(r => !!r.dup), [false, false, true, true]); A.deepEqual(q.rows.map(r => r.old), [true, false, false, false]); A.equal(q.rows[3].to, 'c:an');
+});
+test('bank: signed column, newest first, equal rows, unsigned, month first', async () => {
+  let [t] = await csv('Date;Description;Amount;Balance\n12/31/2026;A;-30,000;70,000\n12/30/2026;A;-30,000;100,000\n12/30/2026;A;-30,000;130,000\n'), h = C.findCols(t), p = C.planBank(t, {...h, w: 'nh'}, {...BC, txs: [{k: 'e', a: 30000, w: 'nh', d: '2026-12-30'}]});
+  A.ok(p.us); A.deepEqual(p.chain, {bad: 0, last: 70000, day: '2026-12-31'}); A.deepEqual(p.rows.map(r => !!r.dup), [false, true, false]);
+  [t] = await csv('Ngày,Nội dung,Số tiền\n1/12/2026,A,30000\n'); h = C.findCols(t); A.ok(C.planBank(t, {...h, w: 'nh'}, BC).unsigned); A.equal(C.planBank(t, {...h, sg: 'out', w: 'nh'}, BC).rows[0].v, -30000);
+  [t] = await csv('Ngày,Nội dung,Số tiền,Loại\n1/12/2026,A,30000,Ghi nợ\n2/12/2026,A,x,Ghi có\n'); p = C.planBank(t, {...C.findCols(t), w: 'nh'}, BC); A.ok(!p.unsigned); A.equal(p.rows[0].v, -30000); A.match(p.rows[1].err, /không rõ/);
+  A.equal(C.findCols([['a', 'b'], ['1', '2']]).head, -1);
+});
+test('bank: xlsx, html named xls, utf-16, refused files', async () => {
+  const f = require('os').tmpdir() + `/b${process.pid}.xlsx`, py = `import sys,openpyxl,datetime\nw=openpyxl.Workbook();s=w.active\ns.append(['Sao kê']);s.append([]);s.append(['Ngày GD','Diễn giải','Nợ','Có','Số dư'])\ns.append([datetime.datetime(2026,12,1,9,30),'Cà phê & <bánh>',50000,None,950000]);s.append(['02/12/2026','LUONG',None,15000000,15950000]);s.append([datetime.date(2026,12,3),'Lẻ',1234.567,None,1])\nw.save(sys.argv[1])`;
+  require('child_process').execFileSync('python3', ['-I', '-c', py, f]); const [t] = await C.readTables(new Uint8Array(require('fs').readFileSync(f))), h = C.findCols(t), p = C.planBank(t, {...h, w: 'nh'}, BC); require('fs').unlinkSync(f);
+  A.deepEqual(h.col, {d: 0, n: 1, out: 2, in: 3, bal: 4}); A.deepEqual(p.rows.map(r => [r.d, r.v, r.n]), [['2026-12-01', -50000, 'Cà phê & <bánh>'], ['2026-12-02', 15000000, 'LUONG'], ['2026-12-03', 0, 'Lẻ']]); A.match(p.rows[2].err, /không rõ/);
+  const [x] = await csv('<html><table><tr><th>Ngày</th><th>Nội dung</th><th>Số tiền</th></tr><tr><td>1/12/2026</td><td>A&amp;B<br>C</td><td>-5,000</td></tr></table>'); A.deepEqual(x[1], ['1/12/2026', 'A&B C', '-5,000']);
+  const [y] = await C.readTables(new Uint8Array(Buffer.from('\uFEFFNgày\tSố tiền\n1/12/2026\t-5000', 'utf16le'))); A.deepEqual(y[1], ['1/12/2026', '-5000']);
+  await A.rejects(csv('%PDF-1.7'), /PDF/); await A.rejects(C.readTables(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1])), /xls/); await A.rejects(C.readTables(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])), /hỏng/);
+});

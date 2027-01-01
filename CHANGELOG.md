@@ -1,5 +1,11 @@
 # Các phiên bản
 
+## 2.2.0 (bản TEST, chờ duyệt)
+**Mới**
+- Nhập sao kê ngân hàng từ file .xlsx, CSV hoặc bảng HTML: tự nhận cột, chọn lại được bằng tay, gom khoản giống nhau và đoán danh mục, nhận ra khoản đã có trong sổ, kiểm tra số dư nối tiếp và so với số dư ví.
+- Rút tiền ATM và chuyển giữa các ví của mình được ghi là chuyển ví, không tính là chi.
+- Dự báo dòng tiền tính thêm chi hằng ngày trung bình, tắt được.
+
 ## 2.1.0 (1/1/2027)
 **Mới**
 - Ghi nhanh: gõ "cà phê 35k hôm qua" ở ô ghi chú, app tự điền số tiền, danh mục, ngày. Ưu tiên danh mục người dùng từng chọn cho cùng ghi chú.
