@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.7.0 (bản TEST, chờ duyệt)
+## 2.7.0 (1/1/2027)
 - Mua tài sản bằng tiền trong ví, mua mới hoặc mua thêm. Tiền trừ khỏi ví, không tính là khoản chi, giá vốn cộng dồn.
 - Biểu đồ tài sản ròng theo tháng, ở bảng Tài sản ròng và trang Báo cáo. Tính lại từ sổ, không lưu riêng số nào.
 - File giá vàng, tỷ giá giữ thêm giá cuối mỗi tháng. Giá tự nhập của tháng trước được nhớ khi nhập giá mới.
