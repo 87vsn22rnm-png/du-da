@@ -20,7 +20,7 @@
 --in:#6fcbe0;--out:#ff8468;--warn:#f0b64a;--go:#0b7a5b;--mint:#b6e8d2;--bin:#3aa6c2;--bout:#e8593a;--track:#22343b;--sel:#6fcbe0;--onsel:#06222b}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 /* --gap: what iOS leaves off the height of an installed app (see frame() in app.js); --sb: room for the home indicator */
-html{--gap:0px;--sb:max(0px,env(safe-area-inset-bottom) - 14px);height:calc(100% + var(--gap));font-size:17px;-webkit-text-size-adjust:100%}
+html{--gap:0px;--gapf:0px;--sb:max(0px,env(safe-area-inset-bottom) - 14px);height:calc(100% + var(--gap));font-size:17px;-webkit-text-size-adjust:100%}
 body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:400 1rem/1.45 "Be Vietnam Pro",-apple-system,system-ui,sans-serif}
 h1,h2,h3,p{margin:0}
 button,input,select{font:inherit;color:inherit;margin:0}
@@ -138,7 +138,7 @@ input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;he
 .find button{width:44px;height:44px;margin-right:-12px;display:grid;place-items:center}
 
 /* sheets */
-.ov{position:fixed;inset:0 0 calc(0px - var(--gap));z-index:20;background:rgba(4,20,27,.6);padding-top:calc(env(safe-area-inset-top) + 10px);display:flex;justify-content:center;animation:fade .18s}
+.ov{position:fixed;inset:0 0 calc(0px - var(--gapf));z-index:20;background:rgba(4,20,27,.6);padding-top:calc(env(safe-area-inset-top) + 10px);display:flex;justify-content:center;animation:fade .18s}
 .sh:focus{outline:0}
 .sh{background:var(--bg);width:100%;max-width:640px;border-radius:20px 20px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:up .24s cubic-bezier(.2,.8,.2,1)}
 @keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(48px)}}
@@ -230,7 +230,7 @@ input::placeholder{color:var(--dim);opacity:.75}
 .cr .a{font-weight:700;white-space:nowrap;flex:none}
 .cr .mt{margin-top:5px}.cr .p{display:block;font-size:.88rem;color:var(--dim);margin-top:4px;line-height:1.35}
 
-.toast{position:fixed;z-index:30;left:12px;right:12px;bottom:calc(var(--sb) - var(--gap) + 5.6rem);max-width:616px;margin-inline:auto;background:#10242b;color:#fff;border-radius:16px;padding:8px 8px 8px 18px;min-height:3.4rem;display:flex;align-items:center;gap:10px;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.28);animation:up .2s}
+.toast{position:fixed;z-index:30;left:12px;right:12px;bottom:calc(var(--sb) - var(--gapf) + 5.6rem);max-width:616px;margin-inline:auto;background:#10242b;color:#fff;border-radius:16px;padding:8px 8px 8px 18px;min-height:3.4rem;display:flex;align-items:center;gap:10px;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.28);animation:up .2s}
 .toast p{flex:1;font-size:.95rem;line-height:1.35}
 .toast button{min-height:44px;padding:0 14px;font-weight:700;color:#8fdcee;flex:none}
 
