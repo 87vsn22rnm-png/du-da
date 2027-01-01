@@ -4,7 +4,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-const SRC = 'https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=00', CODE = {sjc: 'SJC', nhan: 'N24K'};
+const SRC = 'https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=00', CODE = {sjc: 'SJC', nhan: 'N24K', n24: '24K', n22: '22K', n18: '75', n14: '58.5'}, MUST = ['sjc', 'nhan'];
 
 /* PNJ gives thousands of dong for one chi; anything odd stops here rather than reaching the app */
 export function parse(o, now, old) {
@@ -12,6 +12,7 @@ export function parse(o, now, old) {
   const out = {v: 1, src: 'PNJ', at: now.toISOString(), upd: '', buy: {}, sell: {}}, m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d)/.exec(o.updateDate || ''); if (m) out.upd = `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00+07:00`;
   for (const [k, code] of Object.entries(CODE)) {
     const r = o.data.find(r => r.masp === code), b = Math.round(r?.giamua * 1000), s = Math.round(r?.giaban * 1000);
+    if (!(b >= 1e6 && b <= 1e8) && !MUST.includes(k)) continue;
     if (!(b >= 1e6 && b <= 1e8)) throw new Error(`Bad buying price for ${code}: ${r?.giamua}`);
     const was = old?.buy?.[k]; if (was && (b < was * .7 || b > was * 1.4)) throw new Error(`${code} jumped from ${was} to ${b}, not taken`);
     out.buy[k] = b; if (s >= b && s <= b * 1.5) out.sell[k] = s;

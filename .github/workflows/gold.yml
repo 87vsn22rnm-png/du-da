@@ -9,7 +9,6 @@ on:
     paths: [tools/gold.mjs, .github/workflows/gold.yml]
 permissions:
   contents: write
-  pages: write
 concurrency:
   group: gold
 jobs:
@@ -22,8 +21,6 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: site, ref: gh-pages}
       - name: Get prices, save, publish
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           cd site
           # a copy of the app gets prices only if it has a data folder: see tools/publish.sh
@@ -35,4 +32,3 @@ jobs:
           git config user.name "gold-price"; git config user.email "gold-price@users.noreply.github.com"
           git commit -qm "Gold price"
           for i in 1 2 3; do git push && break; [ $i = 3 ] && exit 1; git pull --rebase; done
-          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

@@ -20,6 +20,10 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.4**
+- [ ] Tài sản ròng, Thêm, Vàng: chọn loại, nhập số lượng. Giá khớp bảng giá mua vào của PNJ.
+- [ ] Hôm sau mở lại: giờ kiểm tra giá mới hơn.
+
 **Mới ở 2.3**
 - [ ] Kế hoạch, Vay / cho vay: sửa tên, đổi chiều vay, rồi Hoàn tác. Số dư ví đúng.
 - [ ] Mở một lần cho vay ghi nhầm, bấm Đổi người.

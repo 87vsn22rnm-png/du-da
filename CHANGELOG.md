@@ -1,6 +1,11 @@
 # Các phiên bản
 
-## 2.3.1 (bản TEST, chờ duyệt)
+## 2.4.0 (bản TEST, chờ duyệt)
+- Giá vàng tự cập nhật theo bảng giá mua vào của PNJ: nhẫn trơn 9999, miếng SJC, nữ trang 24K, 22K, 18K, 14K; đơn vị chỉ, lượng, phân, gram.
+- Giá nằm trong một file công khai cạnh app, do GitHub Actions lấy trong ngày. App không gửi số vàng hay thông tin nào trong sổ. Giá không tự ghi vào sổ.
+- Vàng đã nhập tay trước đây giữ nguyên giá, muốn tự cập nhật thì mở ra chọn "Giá theo".
+
+## 2.3.1 (bản TEST)
 - Vay, cho vay: nút sửa dễ thấy hơn. Đổi được chiều cho vay thành đi vay, chuyển riêng một lần vay hay trả sang người khác.
 - Sửa: đổi tên người thì tên trong khoản tiền lãi đi kèm đổi theo.
 

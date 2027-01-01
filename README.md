@@ -26,6 +26,7 @@ Sao lưu đều đặn ở **Cài đặt, Sao lưu ngay**. Nên đặt mật kh�
 | `js/store.js` | localStorage, bản sao IndexedDB, tách kho dữ liệu TEST. |
 | `js/app.js` | Giao diện, lưu nguyên khối, hàng chờ đồng bộ, khóa PIN. |
 | `js/vendor.js` | Preact, htm và bộ icon, đi kèm app. |
+| `tools/gold.mjs`, `.github/workflows/gold.yml` | GitHub Actions lấy bảng giá vàng công khai của PNJ, ghi `data/gold.json` cạnh app. |
 | `sw.js` | Dùng offline. Mỗi phiên bản một cache. |
 
 Chạy trên máy: `python3 -m http.server` trong thư mục này rồi mở `http://localhost:8000`.

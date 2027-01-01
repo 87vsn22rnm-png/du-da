@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử
 
+## 2.4.0
+27/27 test tính toán, 70/70 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| GitHub lấy giá thật từ PNJ và ghi file | PASS |
+| Tính theo chỉ, lượng, loại vàng; giá mới thì giá trị đổi, sổ không đổi | PASS |
+| Mất mạng, file lỗi, giá vô lý, giá cũ | PASS |
+| Vàng nhập tay ở bản trước giữ nguyên | PASS |
+| Lịch chạy tự động của GitHub trong nhiều ngày | NOT TESTED |
+
 ## 2.3.1
 26/26 test tính toán, 67/67 test trên app.
 

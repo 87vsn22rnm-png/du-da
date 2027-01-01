@@ -26,3 +26,5 @@
 | 22 | Các phần của hóa đơn đã tách sửa và xóa riêng từng phần. | Ngay sau khi tách thì Hoàn tác được cả hóa đơn |
 | 23 | Mua tài sản bằng tiền trong ví phải ghi thêm một khoản chi, nên tháng đó chi sẽ cao. Giá tài sản không tự cập nhật. | Gắn nhãn cho khoản mua để dễ lọc |
 | 24 | V2.2 trở về trước mở được sổ mới và giữ nguyên nhãn, tài sản, nhưng không hiện chúng, và tài sản ròng ở đó không gồm tài sản khác. Đổi ngày sang tháng khác bằng bản cũ sẽ mất nhãn. | Cập nhật app trên mọi máy |
+| 25 | Giá vàng không theo thời gian thực: GitHub lấy mỗi 30 phút từ 8:17 đến 18:47 và có thể trễ. Là giá PNJ mua vào, tiệm khác có thể trả khác. | Xem giờ kiểm tra ngay dưới danh sách tài sản |
+| 26 | Nguồn giá PNJ không phải API có cam kết, có thể đổi hoặc ngừng. GitHub cũng tắt lịch chạy nếu kho mã không có hoạt động 60 ngày. | App giữ giá gần nhất, báo "đã cũ" sau 3 ngày. Bật lại ở trang Actions, hoặc chọn "Tự nhập giá" |

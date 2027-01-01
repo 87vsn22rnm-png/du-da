@@ -115,6 +115,15 @@ function worth(wallets, bal, lent, owed, other = 0) {
 }
 /* gold, shares, a house: p is the price of one unit, or of the whole thing when there is no quantity q */
 const assetValue = x => Math.round((x.q == null ? 1 : x.q) * x.p);
+/* Gold prices from the file beside the app: dong for one chi, what the shop pays. Checked again here; throws when odd. */
+const GOLD = {nhan: 'Nhẫn trơn 9999', sjc: 'Vàng miếng SJC', n24: 'Nữ trang 24K (999.9)', n22: 'Nữ trang 22K', n18: 'Nữ trang 18K', n14: 'Nữ trang 14K'}, GUNIT = {'chỉ': 1, 'lượng': 10, 'phân': .1, 'gram': 1 / 3.75};
+function readGold(o, now = Date.now()) {
+  const at = Date.parse(o?.at), buy = {}; if (!isObj(o) || o.v !== 1 || !isObj(o.buy) || isNaN(at) || at > now + 864e5) throw new Error('bad price file');
+  for (const k in GOLD) if (Object.hasOwn(o.buy, k)) { const p = o.buy[k]; if (!(Number.isInteger(p) && p >= 1e6 && p <= 1e8)) throw new Error('bad price'); buy[k] = p; } if (!Object.keys(buy).length) throw new Error('no price');
+  return {at, src: String(o.src || '').slice(0, 20), upd: Date.parse(o.upd) || at, buy};
+}
+/* price of one unit for an asset x that follows the file, or null */
+const goldPrice = (x, g) => g && x.m && Object.hasOwn(g.buy, x.m) && Object.hasOwn(GUNIT, x.u || '') ? Math.round(g.buy[x.m] * GUNIT[x.u]) : null;
 /* "2,5" and "2.5" are two and a half, "1.000" is a thousand; null when unclear */
 const readQty = s => { s = String(s).replace(/\s/g, ''); if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,4})?$/.test(s)) s = s.replace(/\./g, ''); else if (!/^\d{1,9}([.,]\d{1,4})?$/.test(s)) return null; const n = +s.replace(',', '.'); return n > 0 && n < 1e9 ? n : null; };
 /* A bill split over categories is several entries with one h. Checks the parts taken out of total a; c is where the rest goes. */
@@ -416,5 +425,5 @@ function planBank(table, m, c) {
 /* a balance may be zero or below */
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
-return {assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });

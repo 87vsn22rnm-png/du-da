@@ -133,3 +133,10 @@ test('bank: a split bill answers for its one row; labels come in by CSV', async 
   A.deepEqual(C.planBank(t, {...h, w: 'nh'}, c).rows.map(r => !!r.dup), [true, false]); A.equal(c.txs[0].a, 300000);
   A.equal(C.planCsv('Ngày;Loại;Danh mục;Ví;Số tiền;Nhãn\n1/12/2026;Chi;Ăn uống;NH;5000;Đà Lạt', BC)[0].t.l, 'Đà Lạt');
 });
+test('gold: file checked, units, source list parsed and odd prices refused', async () => {
+  const now = Date.parse('2027-01-01T03:00:00Z'), f = {v: 1, src: 'PNJ', at: '2027-01-01T02:00:00Z', upd: '2026-12-31T13:48:00+07:00', buy: {sjc: 12910000, nhan: 12600000}}, g = C.readGold(f, now);
+  A.deepEqual(g.buy, f.buy); for (const [u, p] of [['chỉ', 12600000], ['lượng', 126000000], ['phân', 1260000], ['gram', 3360000], ['', null], ['constructor', null]]) A.equal(C.goldPrice({m: 'nhan', u}, g), p, u); A.equal(C.goldPrice({m: 'constructor', u: 'chỉ'}, g), null); A.equal(C.goldPrice({m: 'n18', u: 'chỉ'}, g), null); A.equal(C.goldPrice({m: 'nhan', u: 'chỉ'}, null), null);
+  for (const x of [null, {}, {...f, v: 2}, {...f, at: 'x'}, {...f, at: '2028-01-01T00:00:00Z'}, {...f, buy: {}}, {...f, buy: {sjc: 5}}, {...f, buy: {sjc: '12910000'}}]) A.throws(() => C.readGold(x, now));
+  const m = await import('../tools/gold.mjs'), o = {updateDate: '31/12/2026 13:48:58', data: [{masp: 'SJC', giamua: 12910, giaban: 13310}, {masp: 'N24K', giamua: 12600, giaban: 13050}, {masp: '75', giamua: 0, giaban: 1}]}, r = m.parse(o, new Date(now));
+  A.deepEqual([r.buy, r.upd], [f.buy, f.upd]); C.readGold(r, now); A.throws(() => m.parse({data: []}, new Date(now))); A.throws(() => m.parse(o, new Date(now), {buy: {sjc: 1291000}})); A.ok(m.same(r, {...r, at: '2027-01-01T04:00:00.000Z'})); A.ok(!m.same(r, {...r, at: '2027-01-01T10:00:00.000Z'}));
+});
