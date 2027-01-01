@@ -19,10 +19,12 @@ export function parse(o, now, old) {
   }
   return out;
 }
-export const same = (a, b) => !!a && JSON.stringify([a.buy, a.sell, a.upd]) === JSON.stringify([b.buy, b.sell, b.upd]) && Date.parse(b.at) - Date.parse(a.at) < 6 * 36e5;
+export const same = (a, b) => !!a && JSON.stringify([a.buy, a.sell, a.upd, a.hist]) === JSON.stringify([b.buy, b.sell, b.upd, b.hist]) && Date.parse(b.at) - Date.parse(a.at) < 6 * 36e5;
+/* the last prices seen in each month, for the chart of past months; the current month is overwritten until it ends */
+export const withHist = (n, old) => { const ym = new Date(Date.parse(n.at) + 7 * 36e5).toISOString().slice(0, 7), h = {...old?.hist, [ym]: n.buy}; return {...n, hist: Object.fromEntries(Object.keys(h).sort().slice(-120).map(k => [k, h[k]]))}; };
 async function main(dirs) {
   const r = await fetch(SRC, {headers: {accept: 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; gold-price-file)'}, signal: AbortSignal.timeout(20000)}); if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const o = await r.json(); console.log((o.data || []).map(x => `${x.masp} ${x.tensp} ${x.giamua}/${x.giaban}`).join('\n'), '\n' + o.updateDate);
-  for (const d of dirs) { const f = join(d, 'gold.json'); let old = null; try { old = JSON.parse(readFileSync(f, 'utf8')); } catch {} const n = parse(o, new Date(), old); if (same(old, n)) { console.log(f, 'unchanged'); continue; } mkdirSync(d, {recursive: true}); writeFileSync(f, JSON.stringify(n) + '\n'); console.log(f, n); }
+  for (const d of dirs) { const f = join(d, 'gold.json'); let old = null; try { old = JSON.parse(readFileSync(f, 'utf8')); } catch {} const n = withHist(parse(o, new Date(), old), old); if (same(old, n)) { console.log(f, 'unchanged'); continue; } mkdirSync(d, {recursive: true}); writeFileSync(f, JSON.stringify(n) + '\n'); console.log(f, n); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });

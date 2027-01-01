@@ -1,5 +1,10 @@
 # Các phiên bản
 
+## 2.7.0 (bản TEST, chờ duyệt)
+- Mua tài sản bằng tiền trong ví, mua mới hoặc mua thêm. Tiền trừ khỏi ví, không tính là khoản chi, giá vốn cộng dồn.
+- Biểu đồ tài sản ròng theo tháng, ở bảng Tài sản ròng và trang Báo cáo. Tính lại từ sổ, không lưu riêng số nào.
+- File giá vàng, tỷ giá giữ thêm giá cuối mỗi tháng. Giá tự nhập của tháng trước được nhớ khi nhập giá mới.
+
 ## 2.6.2 (1/1/2027)
 - Sửa tiếp khoảng trống dưới thanh điều hướng trên iPhone: bản 2.6.1 chưa nhận ra lỗi vì máy báo chiều cao đúng nhưng dàn trang thiếu. Giờ app đo khung đã dàn.
 - Nút con mắt giờ chỉ che tổng tài sản ròng. Số dư ví, thu, chi và các số khác vẫn hiện.

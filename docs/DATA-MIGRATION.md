@@ -30,6 +30,9 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.7
+Lần mua là giao dịch `k:'x', o:-1` có `v`, `q`, `u`, `j`. Tài sản mua từ ví có `y:1`, số lượng gốc là 0. Tài sản có thêm `h` là giá tự nhập của các tháng trước. File giá có thêm `hist`. Mở dữ liệu này bằng bản cũ hơn: số dư ví vẫn đúng, nhưng tài sản mua từ ví bị ẩn hoặc sai số lượng.
+
 ## V2.6
 Lần bán là giao dịch `k:'x', o:1` có thêm `v` (tài sản), `q`, `u`, `e` (tiền đã mua của phần bán), `j` (giá app hiện lúc bán). Tài sản giữ số lượng gốc, app tự trừ phần đã bán. Mở dữ liệu này bằng bản cũ hơn: số dư ví vẫn đúng, nhưng tài sản hiện như chưa bán và lần bán hiện như một lần trả nợ.
 

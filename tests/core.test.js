@@ -147,11 +147,27 @@ test('exchange rates: source XML, selling rate, odd values refused', async () =>
   A.throws(() => m.parse('<html>', now)); A.throws(() => m.parse(xml(usd), now)); A.throws(() => m.parse(xml(usd, eur), now, {sell: {USD: 2620}})); A.throws(() => m.parse(xml(row('USD', '26,300', '-', '26,200'), eur), now)); for (const x of [{}, {...o, v: 2}, {...o, sell: {USD: 5}}, {...o, sell: {...o.sell, EUR: '1'}}]) A.throws(() => C.readFx(x, +now));
 });
 test('selling an asset: what is left, its cost, rounding', () => {
-  const x = {q: 2.5, c: 30000000, p: 1}; A.deepEqual(C.unsold(x, []), {...x, sq: 0, sc: 0, gone: false}); const y = C.unsold(x, [{q: 1, e: 12000000}]); A.deepEqual([y.q, y.c, y.gone], [1.5, 18000000, false]);
-  const z = C.unsold({q: .3, c: null}, [{q: .1}, {q: .2}]); A.deepEqual([z.q, z.c, z.gone], [0, null, true]); A.equal(C.unsold({q: 1}, [{q: 5}]).q, 0); A.equal(C.unsold({q: null, c: 9}, [{e: 9}]).gone, true); A.equal(C.unsold({q: 2}, [{q: 'x', e: null}]).q, 2);
+  const x = {q: 2.5, c: 30000000, p: 1}; A.deepEqual(C.holding(x, []), {...x, sq: 0, sc: 0, bq: 0, bc: 0, gone: false}); const y = C.holding(x, [{q: 1, e: 12000000}]); A.deepEqual([y.q, y.c, y.gone], [1.5, 18000000, false]);
+  const z = C.holding({q: .3, c: null}, [{q: .1}, {q: .2}]); A.deepEqual([z.q, z.c, z.gone], [0, null, true]); A.equal(C.holding({q: 1}, [{q: 5}]).q, 0); A.equal(C.holding({q: null, c: 9}, [{e: 9}]).gone, true); A.equal(C.holding({q: 2}, [{q: 'x', e: null}]).q, 2);
   A.equal(C.costOf(30000000, 1, 2.5), 12000000); A.equal(C.costOf(100, 3, 3), 100); A.equal(C.costOf(100, null, 0), 100); A.equal(C.costOf(0, 1, 2), null); let c = 100, h = 3, s = 0; while (h) { const e = C.costOf(c, 1, h); s += e; c -= e; h--; } A.equal(s, 100);
 });
 test('selling an asset: counts in balances, not as income, not as a broken debt', () => {
   const w = [{id: 'tm', o: 0}], t = {id: 'a', k: 'x', o: 1, v: 'g', a: 500, d: '2026-12-01', w: 'tm', q: 1}; A.equal(C.balances(w, [t]).tm, 500); const c = C.closing(w, [t], '2026-12-01', '2026-12-31'); A.equal(c.i, 0); A.equal(c.bal.tm, 500);
   A.equal(C.health({'t2026-12': {tx: {a: t}}}, {cats: {}, wallets: {tm: {}}, debts: {}, today: '2026-12-15'}).list.length, 0);
+});
+
+test('buying an asset: quantity, cost, unknown cost, deleted purchases', () => {
+  const h = (x, ...l) => { const r = C.holding(x, l); return [r.q, r.c, r.gone]; }, b = (q, a) => ({o: -1, q, a}), s = (q, e) => ({o: 1, q, e});
+  A.deepEqual(h({q: 0, y: 1, c: null}, b(2, 24e6)), [2, 24e6, false]); A.deepEqual(h({q: 0, y: 1, c: null}, b(2, 24e6), b(1, 15e6), s(1, 13e6)), [2, 26e6, false]); A.deepEqual(h({q: 0, y: 1, c: null}), [0, 0, true]); A.deepEqual(h({q: 0, y: 1}, b(1, 5), s(1, 5)), [0, 0, true]);
+  A.deepEqual(h({q: 1, c: null}, b(1, 9)), [2, null, false]); A.deepEqual(h({q: 1, c: 8}, b(1, 9)), [2, 17, false]); A.deepEqual(h({q: null, y: 1, c: null}, b(null, 9)), [null, 9, false]); A.equal(h({q: null, y: 1})[2], true); A.equal(h({q: null, y: 1}, b(null, 9), s(null, 9))[2], true);
+});
+test('net worth of past months: balances, debts, purchases, prices by month', () => {
+  const w = [{id: 'nh', o: 100, t: 'bank'}], d = [{id: 'd', dir: 'lend', a: 30, d: '2026-10-05'}], tx = [{id: '1', k: 'i', a: 50, w: 'nh', d: '2026-10-02'}, {id: '2', k: 'x', o: -1, b: 'd', a: 20, w: 'nh', d: '2026-10-05'}, {id: '3', k: 'x', o: 1, b: 'd', a: 10, w: 'nh', d: '2026-11-05'}, {id: '4', k: 'x', o: -1, v: 'g', q: 2, a: 40, w: 'nh', d: '2026-11-10'}, {id: '5', k: 'x', o: 1, v: 'g', q: 1, a: 35, w: 'nh', d: '2026-12-10'}];
+  const at = (day, p) => C.netAt({wallets: w, txs: tx, debts: d, assets: [{id: 'g', q: 0, y: 1, p: 1}, {id: 'h', q: null, p: 7}], price: x => x.id === 'g' ? p : 7}, day);
+  A.equal(at('2026-09-30', 20), 107); A.equal(at('2026-10-31', 20), 130 + 30 + 7); A.equal(at('2026-11-30', 20), 100 + 20 + 40 + 7); A.equal(at('2026-12-31', 30), 135 + 20 + 30 + 7);
+  A.equal(C.owedAt(d[0], tx, '2026-10-04'), 0); A.equal(C.owedAt({id: 'z', dir: 'borrow', a: 9, d: '2026-10-05'}, tx, '2026-12-01'), 9); const h = {'2026-10': 5, '2026-12': 8}; A.deepEqual(['2026-09', '2026-10', '2026-11', '2027-01'].map(m => C.priceIn(h, m)), [5, 5, 5, 8]); A.equal(C.priceIn({}, '2026-01'), null);
+});
+test('price files keep the last prices of each month', async () => {
+  const g = await import('../tools/gold.mjs'), n = {v: 1, at: '2026-12-31T16:30:00.000Z', buy: {nhan: 12600000}}, a = g.withHist(n, null), b = g.withHist({...n, at: '2026-12-31T17:30:00.000Z', buy: {nhan: 12700000}}, a); A.deepEqual(b.hist, {'2026-12': {nhan: 12600000}, '2027-01': {nhan: 12700000}}); A.ok(!g.same(a, g.withHist({...n, at: '2026-12-31T17:30:00.000Z'}, a)));
+  A.deepEqual(C.readGold({...b, hist: {...b.hist, x: 1, '2026-11': {nhan: 5, zz: 1}}}).hist, {...b.hist, '2026-11': {}}); A.deepEqual(C.readGold({...b, hist: 3}).hist, {});
 });

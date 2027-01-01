@@ -31,3 +31,6 @@
 | 27 | Ngoại tệ tính theo giá bán ra của Vietcombank. Số tiền Việt nhận được khi đổi cho ngân hàng thường ít hơn, vì ngân hàng trả theo giá mua vào. | Có ghi chú trong app; muốn giá khác thì chọn "Tự nhập giá" |
 | 28 | Tự nhập tỷ giá chỉ nhận số nguyên, nên kém chính xác với tiền có giá nhỏ như KRW. | Dùng tỷ giá Vietcombank |
 | 29 | Bán một phần thì tiền đã mua được chia theo tỷ lệ số lượng, không theo từng lần mua. | Muốn tách riêng thì nhập mỗi lần mua thành một tài sản |
+| 30 | Biểu đồ tài sản ròng dùng giá gần nhất cho tháng chưa có giá. Giá vàng, tỷ giá từng tháng chỉ có từ 1/2027. | Từ 1/2027 trở đi sẽ đúng dần |
+| 31 | Tài sản "Đã có từ trước" được tính từ lúc bắt đầu sổ, kể cả khi mua sau đó mà không trả từ ví. | Ghi lần mua trả từ ví |
+| 32 | Khoản mua tài sản đã ghi thành khoản chi ở bản trước không tự đổi. | Xóa khoản chi đó rồi ghi lại bằng Mua |

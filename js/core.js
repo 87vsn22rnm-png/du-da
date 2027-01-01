@@ -115,12 +115,29 @@ function worth(wallets, bal, lent, owed, other = 0) {
 }
 /* gold, shares, a house: p is the price of one unit, or of the whole thing when there is no quantity q */
 const assetValue = x => Math.round((x.q == null ? 1 : x.q) * x.p);
-/* Sales are movements (k x, o 1) with v = the asset, q = how much of it, e = the part of its cost that left with it. What is held is worked out from them,
-   so changing or deleting a sale puts the asset right by itself. Nothing counts as income. sq and sc: sold so far. */
-const unsold = (x, sales) => {
-  const n = v => typeof v === 'number' && v > 0 ? v : 0, r = v => Math.round(v * 1e6) / 1e6, sq = r(sales.reduce((s, t) => s + n(t.q), 0)), sc = sales.reduce((s, t) => s + n(t.e), 0);
-  return {...x, sq, sc, q: x.q == null ? x.q : Math.max(0, r(x.q - sq)), c: x.c ? Math.max(0, x.c - sc) : x.c, gone: sales.length > 0 && (x.q == null || r(x.q - sq) <= 0)};
+/* Buying from a wallet and selling into one are movements (k x; o -1 buys, 1 sells) with v = the asset, q = how much, a = the money, e = the part of the cost that left with a sale.
+   The asset itself keeps only what was there from the start (y: nothing, it was bought). What is held now is worked out from both, so changing or deleting a movement puts the asset right by itself.
+   sq, sc: sold so far and its cost; bq, bc: bought from wallets. Nothing here counts as income or spending. */
+const holding = (x, txs) => {
+  const n = v => typeof v === 'number' && v > 0 ? v : 0, r = v => Math.round(v * 1e6) / 1e6, buys = txs.filter(t => t.o === -1), sales = txs.filter(t => t.o !== -1), sum = (l, k) => l.reduce((s, t) => s + n(t[k]), 0);
+  const sq = r(sum(sales, 'q')), sc = sum(sales, 'e'), bq = r(sum(buys, 'q')), bc = sum(buys, 'a'), q = x.q == null ? null : r(x.q + bq - sq), base = x.q == null ? !x.y : x.q > 0;
+  return {...x, sq, sc, bq, bc, q: q == null ? x.q : Math.max(0, q), c: x.c || !base ? Math.max(0, (x.c || 0) + bc - sc) : x.c, gone: x.q == null ? sales.length > 0 || (!base && !buys.length) : q <= 0 && (txs.length > 0 || !!x.y)};
 };
+/* what is still owed on a debt at the end of a day; the part with no entry of its own counts from the day of the debt */
+const owedAt = (d, txs, upto) => {
+  const o = d.dir === 'lend' ? -1 : 1, own = txs.filter(t => t.k === 'x' && !t.v && t.b === d.id), sum = (l, s) => l.reduce((n, t) => n + (t.o === s ? t.a : 0), 0), past = own.filter(t => t.d <= upto);
+  return Math.max(0, ((d.d || '') <= upto ? Math.max(0, d.a - sum(own, o)) : 0) + sum(past, o) - sum(past, -o));
+};
+/* net worth at the end of a past day. c: {wallets, txs, debts, assets as stored, price(asset)}. Opening balances and assets owned from the start count from the beginning. */
+function netAt(c, upto) {
+  const by = {}; for (const t of c.txs) if (t.v && t.d <= upto) (by[t.v] ||= []).push(t);
+  const other = c.assets.reduce((s, x) => { const h = holding(x, by[x.id] || []); return s + (h.gone ? 0 : assetValue({q: h.q, p: c.price(x)})); }, 0), owe = k => c.debts.reduce((s, d) => s + (d.dir === k ? owedAt(d, c.txs, upto) : 0), 0);
+  return worth(c.wallets, balances(c.wallets, c.txs, upto), owe('lend'), owe('borrow'), other).net;
+}
+/* the price known for a month: the last one up to it, else the first one after */
+const priceIn = (h, ym) => { const k = Object.keys(h).filter(m => h[m] > 0).sort(), b = k.filter(m => m <= ym).at(-1) || k[0]; return b ? h[b] : null; };
+/* {month: {code: price}} from a price file; anything odd is left out */
+const readHist = (o, good) => { const h = {}; if (isObj(o)) for (const m in o) if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m) && isObj(o[m])) h[m] = Object.fromEntries(Object.entries(o[m]).filter(([k, v]) => good(k, v))); return h; };
 /* the cost of q out of have, when all of it cost c */
 const costOf = (c, q, have) => !c ? null : q == null || q >= have ? c : Math.round(c * q / have);
 /* Gold prices from the file beside the app: dong for one chi, what the shop pays. Checked again here; throws when odd. */
@@ -128,7 +145,7 @@ const GOLD = {nhan: 'Nhẫn trơn 9999', sjc: 'Vàng miếng SJC', n24: 'Nữ tr
 function readGold(o, now = Date.now()) {
   const at = Date.parse(o?.at), buy = {}; if (!isObj(o) || o.v !== 1 || !isObj(o.buy) || isNaN(at) || at > now + 864e5) throw new Error('bad price file');
   for (const k in GOLD) if (Object.hasOwn(o.buy, k)) { const p = o.buy[k]; if (!(Number.isInteger(p) && p >= 1e6 && p <= 1e8)) throw new Error('bad price'); buy[k] = p; } if (!Object.keys(buy).length) throw new Error('no price');
-  return {at, src: String(o.src || '').slice(0, 20), upd: Date.parse(o.upd) || at, buy};
+  return {at, src: String(o.src || '').slice(0, 20), upd: Date.parse(o.upd) || at, buy, hist: readHist(o.hist, (k, v) => Object.hasOwn(GOLD, k) && Number.isInteger(v) && v >= 1e6 && v <= 1e8)};
 }
 /* price of one unit for an asset x that follows the file, or null */
 const goldPrice = (x, g) => g && x.m && Object.hasOwn(g.buy, x.m) && Object.hasOwn(GUNIT, x.u || '') ? Math.round(g.buy[x.m] * GUNIT[x.u]) : null;
@@ -137,7 +154,7 @@ const FX = {USD: 'Đô la Mỹ', EUR: 'Euro', JPY: 'Yên Nhật', GBP: 'Bảng A
 function readFx(o, now = Date.now()) {
   const at = Date.parse(o?.at), sell = {}; if (!isObj(o) || o.v !== 1 || !isObj(o.sell) || isNaN(at) || at > now + 864e5) throw new Error('bad rate file');
   for (const k in FX) if (Object.hasOwn(o.sell, k)) { const p = o.sell[k]; if (!(typeof p === 'number' && p > 0 && p < 2e5)) throw new Error('bad rate'); sell[k] = p; } if (!(sell.USD >= 1e4 && sell.USD <= 6e4)) throw new Error('no dollar rate');
-  return {at, sell};
+  return {at, sell, hist: readHist(o.hist, (k, v) => Object.hasOwn(FX, k) && typeof v === 'number' && v > 0 && v < 2e5)};
 }
 const fxPrice = (x, r) => r && x.m === 'vcb' && Object.hasOwn(r.sell, x.u || '') ? r.sell[x.u] : null;
 /* "2,5" and "2.5" are two and a half, "1.000" is a thousand; null when unclear */
@@ -441,5 +458,5 @@ function planBank(table, m, c) {
 /* a balance may be zero or below */
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
-return {unsold, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });

@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử
 
+## 2.7.0
+33/33 test tính toán, 79/79 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Mua mới, mua thêm, trả bằng thẻ; sửa, xóa, hoàn tác; không vào khoản chi | PASS |
+| Không xóa được lần mua khi phần đó đã bán | PASS |
+| Biểu đồ khớp sổ và giá từng tháng, khớp số hiện tại, ẩn khi che số | PASS |
+| Giá cuối tháng do GitHub ghi khi sang tháng mới, trên máy chủ thật | NOT TESTED |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.6.2
 30/30 test tính toán, 76/76 test trên app.
 
