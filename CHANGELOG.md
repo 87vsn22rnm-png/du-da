@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.6.1 (bản TEST, chờ duyệt)
+## 2.6.1 (1/1/2027)
 - Sửa khoảng trống lớn dưới thanh điều hướng khi mở app từ màn hình chính iPhone. Bảng nhập và thông báo cũng theo khung mới.
 - Trang Tổng quan gọn lại để thấy được nhiều hơn trên một màn hình.
 
