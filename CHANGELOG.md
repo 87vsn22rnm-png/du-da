@@ -1,5 +1,12 @@
 # Các phiên bản
 
+## 2.3.0 (bản TEST, chờ duyệt)
+**Mới**
+- Gắn nhãn cho khoản thu, chi: gom các khoản của một chuyến đi hay một dịp, xem tổng và chi vào đâu, lọc mọi tháng, đổi tên, gộp.
+- Tách một hóa đơn vào nhiều danh mục. Nhập sao kê nhận ra hóa đơn đã tách là một dòng.
+- Tài sản khác (vàng, cổ phiếu, quỹ, nhà, xe) cộng vào tài sản ròng. Giá tự nhập, có nhắc khi giá cũ.
+- Excel có thêm cột Nhãn và trang Tài sản khác. CSV nhận thêm cột Nhãn.
+
 ## 2.2.0 (1/1/2027)
 **Mới**
 - Nhập sao kê ngân hàng từ file .xlsx, CSV hoặc bảng HTML: tự nhận cột, chọn lại được bằng tay, gom khoản giống nhau và đoán danh mục, nhận ra khoản đã có trong sổ, kiểm tra số dư nối tiếp và so với số dư ví.

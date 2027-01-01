@@ -30,6 +30,9 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.3
+Chỉ thêm, không đổi dữ liệu cũ: khoản có thêm `l` (nhãn) và `h` (mã hóa đơn đã tách), `cfg.assets` chứa tài sản khác. Sổ và file sao lưu cũ mở bình thường. V2.2 mở được sổ của V2.3.
+
 ## V2.2
 Sổ không đổi cấu trúc, file sao lưu dùng chung với V2.1. Thêm khóa `sotc-sk`: cách đọc cột của 8 mẫu sao kê gần nhất, không chứa giao dịch.
 

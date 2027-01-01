@@ -1,5 +1,19 @@
 # Báo cáo kiểm thử
 
+## 2.3.0
+26/26 test tính toán, 63/63 test trên app. Các mục của bản trước chạy lại đều PASS.
+
+| Mục mới | Kết quả |
+|---|---|
+| Nhãn: gắn, lọc mọi tháng, tổng, đổi tên, gỡ, hoàn tác | PASS |
+| Tách hóa đơn mới, đã ghi, định kỳ; hoàn tác | PASS |
+| Nhập sao kê nhận hóa đơn đã tách | PASS |
+| Tài sản khác: thêm, sửa, xóa, tạm lãi, giá cũ | PASS |
+| Excel, sao lưu, khôi phục có nhãn và tài sản | PASS |
+| V2.2 mở, sửa sổ của V2.3, nhãn và tài sản còn nguyên | PASS |
+| Nâng cấp từ V1.0, V2.0, V2.1, V2.2 đã cài | PASS |
+| iPhone, Android thật | NOT TESTED |
+
 ## 2.2.0
 24/24 test tính toán, 56/56 test trên app. Các mục của bản trước chạy lại đều PASS.
 

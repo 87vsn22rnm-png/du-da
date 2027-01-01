@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef} = htmPreact;
-const VER = '2.2.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.3.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -182,7 +182,7 @@ async function replaceAll(docs, reason) {
 
 /* ---------- screen state ---------- */
 const pref = ls.get('sotc-xem') || {};
-const S = {tab: 'home', ym: null, yr: null, rep: 'm', plan: 'bud', q: '', fk: '', fw: '', fc: '', day: 0, more: 0, sheets: [], ob: {}, toast: null, hide: !!pref.hide, size: pref.size || 0, theme: pref.theme || '', demo: null, slow: false};
+const S = {tab: 'home', ym: null, yr: null, rep: 'm', plan: 'bud', q: '', fk: '', fw: '', fc: '', fl: '', day: 0, more: 0, sheets: [], ob: {}, toast: null, hide: !!pref.hide, size: pref.size || 0, theme: pref.theme || '', demo: null, slow: false};
 let D = {start: 1}, rev = 0;
 let drawn = false, depth = 0; const from = [];
 const paint = () => {
@@ -231,7 +231,8 @@ function derive() {
   D.bud = {all: c.bud?.all || 0, c: Object.fromEntries(Object.entries(c.bud?.c || {}).filter(([, v]) => v))};
   D.rec = rows(c.rec).sort((a, b) => a.next < b.next ? -1 : 1);
   D.debts = rows(c.debts).map(d => { const pay = (D.paid[d.id] || []).filter(t => t.o === (d.dir === 'lend' ? 1 : -1)); const got = pay.reduce((s, t) => s + t.a, 0); return {...d, pay, got, left: Math.max(0, d.a - got)}; });
-  D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'));
+  D.assets = rows(c.assets).map(x => ({...x, v: Core.assetValue(x)})); D.worth = Core.worth(D.wal, D.bal, owed('lend'), owed('borrow'), D.assets.reduce((s, x) => s + x.v, 0));
+  D.lab = new Map(); for (const t of D.tx) if (t.l) { const o = D.lab.get(t.l) || D.lab.set(t.l, {n: t.l, l: []}).get(t.l); o.l.push(t); }
   D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => ({...w, ...Core.card(w, D.tx, today())}));
   applySize();
 }
@@ -253,7 +254,7 @@ const before = ym => { const p = addM(ym, -1), all = listOf(p); if (ym !== cur()
 
 /* ---------- transactions ---------- */
 /* r = the recurring item and due day it was recorded for; g = the repayment an interest entry came with */
-const F = ['k', 'a', 'c', 'w', 'to', 'd', 'n', 's', 'b', 'o', 'p', 'r', 'g'];
+const F = ['k', 'a', 'c', 'w', 'to', 'd', 'n', 's', 'b', 'o', 'p', 'r', 'g', 'l', 'h']; /* l = label, h = the bill a split entry belongs to */
 /* commit, close the sheet, tell; or keep the sheet open with the reason */
 const done = (ops, msg, undo, close = pop) => { if (!commit(ops)) { top() ? setF({err: L.err}) : say(L.err); return false; } close?.(); if (msg) say(msg, undo); return true; };
 const stale = old => { const t = at(S.demo || live(), [month(old.d), 'tx', old.id]); return !t || F.some(k => (t[k] ?? null) !== (old[k] ?? null)); };
@@ -275,19 +276,23 @@ const title = t => {
   const who = debt(t.b)?.who || t.p || t.n || 'người khác';
   return {lend: `Cho ${who} vay`, collect: `${who} trả nợ`, borrow: `Vay của ${who}`, repay: `Trả nợ ${who}`}[modeOf(t)];
 };
-const under = t => t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : t.k === 'x' ? (t.p && t.n ? t.n + ' · ' : '') + wName(t.w) : (t.n && plain(t.n) !== plain(cat(t.c).n) ? cat(t.c).n + ' · ' : '') + wName(t.w);
+const under = t => ( t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : t.k === 'x' ? (t.p && t.n ? t.n + ' · ' : '') + wName(t.w) : (t.n && plain(t.n) !== plain(cat(t.c).n) ? cat(t.c).n + ' · ' : '') + wName(t.w)) + (t.l ? ' · ' + t.l : '');
 const openTx = (f = {}) => { const k = f.k || 'e'; push('tx', {k, a: 0, c: '', w: k === 'x' ? loanW(debt(f.b)) : lastW(k), to: '', d: '', n: '', m: 'lend', b: '', who: '', due: '', ...f}); };
 /* loan entries saved by the first version keep the person's name in n; newer ones have it in p and a real note in n */
 const editTx = t => push('tx', {...t, n: t.k === 'x' && !t.p ? '' : t.n || '', p: t.k === 'x' ? t.p || t.n : null, m: t.k === 'x' ? modeOf(t) : null, old: t});
 const delOp = t => [month(t.d), {tx: {[t.id]: null}}], putOp = t => [month(t.d), {tx: {[t.id]: pack(t, true)}}];
 const interestOf = t => D.tx.filter(x => x.g === t.id);
+/* one spelling for a label, however it is typed */
+const sameLab = s => { s = (s || '').trim().replace(/\s+/g, ' ').slice(0, 30); return s && ([...D.lab.keys()].find(k => k === s) || [...D.lab.keys()].find(k => nfcl(k) === nfcl(s)) || s); }, nfcl = s => s.normalize('NFC').toLowerCase();
 function saveTx() {
   const f = top().f, bad = err => setF({err});
   const wrong = badSum(f); if (wrong) return bad(wrong);
   if (f.k === 'x' && !f.old) return saveLoan(f);
   if ((f.k === 'e' || f.k === 'i') && (!f.c || cat(f.c).k !== f.k)) return bad('Chọn một danh mục bên dưới');
   if (f.k === 't' && (!f.w || !f.to || f.w === f.to)) return bad('Chọn hai ví khác nhau');
-  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, g: old?.g || null, id: old?.id || uid()};
+  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, g: old?.g || null, l: (f.k === 'e' || f.k === 'i') && sameLab(f.l) || null, h: old?.h || null, id: old?.id || uid()};
+  const parts = (f.k === 'e' || f.k === 'i') && f.parts || [], cut = parts.length && Core.splitRest(f.a, f.c, parts);
+  if (cut) { if (cut.err) return bad(cut.err); t.a = cut.rest; t.h ||= uid(); }
   if (old && stale(old)) return bad('Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.');
   const ops = [], undo = [], d = f.k === 'x' && debt(f.b);
   if (d && LM[f.m].pay && t.a > d.left + old.a) return bad(`Nhiều hơn số còn nợ, ${vnd(d.left + old.a)}`);
@@ -300,8 +305,10 @@ function saveTx() {
   if (f.rec) { const key = `${f.rec}:${f.recDue}`; if (!r || r.next !== f.recDue || D.tx.some(x => x.r === key)) return bad('Kỳ này đã được ghi rồi, không ghi lần nữa.'); t.r = key; }
   ops.push([month(t.d), {tx: {[t.id]: pack(t, !!old)}}]);
   undo.push(old ? [month(old.d), {tx: {[t.id]: pack(old, true)}}] : [month(t.d), {tx: {[t.id]: null}}]);
+  parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, r: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
   if (r) { ops.push(['cfg', {rec: {[r.id]: {next: advance(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
   if (!done(ops)) return;
+  if (parts.length) return say(`${old ? 'Đã tách' : 'Đã ghi'} ${vnd(f.a)} vào ${parts.length + 1} mục.`, undo);
   const lim = t.k === 'e' && periodOf(t.d) === cur() && D.bud.c[t.c];
   let msg = old ? 'Đã sửa.' : `Đã ghi ${vnd(t.a)}${lim ? '' : ', ' + title(t)}.`;
   if (lim) { const left = lim - (byCat(listOf(cur()), 'e').find(x => x[0] === t.c)?.[1] || 0); msg += left >= 0 ? ` ${cat(t.c).n} còn ${vnd(left)} trong hạn mức.` : ` ${cat(t.c).n} đã vượt hạn mức ${vnd(-left)}.`; }
@@ -420,15 +427,15 @@ function Home() {
       <button type="button" class="ib" aria-label="Cài đặt" onClick=${() => push('set')}><${Ic} n="r-gear-six" /></button></div>
     <button type="button" class="net" onClick=${() => push('worth')}><span class="lab">Tài sản ròng ước tính</span><${Big} n=${w.net} /></button>
     <div class="io">${tile(0, '', 'Tổng số dư ví', w.wallets, () => push('worth'))}${tile(0, '', 'Tiền khả dụng', w.free, () => push('worth'))}
-      ${tile(0, 'b-arrow-down-left', `Thu tháng ${m}`, s.i, () => go('book', {fk: 'i', fw: '', fc: '', q: '', ym: null}))}${tile(0, 'b-arrow-up-right', `Chi tháng ${m}`, s.e, () => go('book', {fk: 'e', fw: '', fc: '', q: '', ym: null}))}</div>
+      ${tile(0, 'b-arrow-down-left', `Thu tháng ${m}`, s.i, () => go('book', {fk: 'i', fw: '', fc: '', fl: '', q: '', ym: null}))}${tile(0, 'b-arrow-up-right', `Chi tháng ${m}`, s.e, () => go('book', {fk: 'e', fw: '', fc: '', fl: '', q: '', ym: null}))}</div>
     ${keep != null ? html`<${Meter} v=${Math.max(0, keep)} max=${1} /><p class="sub">${keep >= 0 ? `Giữ lại ${Math.round(keep * 100)}% thu nhập tháng này` : `Chi nhiều hơn thu ${vnd(s.e - s.i)}`}</p>` : html`<p class="sub">Chưa ghi khoản thu nào trong tháng ${m}</p>`}
   </div></section>
   <div class="w">
     <section class="sec"><${Left} /></section>
-    ${s.e > 0 && html`<section class="sec"><${Hd} t=${`Chi tháng ${m} vào đâu`} a="Báo cáo" on=${() => go('rep', {rep: 'm', ym: null})} /><${CatBars} list=${list} k="e" cap=${5} on=${id => go('book', {fk: '', fw: '', fc: id, q: '', ym: null})} /></section>`}
-    ${tips.length > 0 && html`<section class="sec"><${Hd} t="Nhận xét" /><div>${tips.map(x => html`<button type="button" class="tip" disabled=${!x.go} onClick=${() => x.go.bud ? go('plan', {plan: 'bud'}) : go('book', {fk: '', fw: '', fc: x.go.cat, q: '', ym: null})}><${Ic} n=${{good: 'b-check', bad: 'i-warning-circle', warn: 'i-warning-circle'}[x.tone]} c=${{good: 'cin', bad: 'cout', warn: 'cwarn'}[x.tone]} /><span>${x.text}</span></button>`)}</div></section>`}
+    ${s.e > 0 && html`<section class="sec"><${Hd} t=${`Chi tháng ${m} vào đâu`} a="Báo cáo" on=${() => go('rep', {rep: 'm', ym: null})} /><${CatBars} list=${list} k="e" cap=${5} on=${id => go('book', {fk: '', fw: '', fc: id, fl: '', q: '', ym: null})} /></section>`}
+    ${tips.length > 0 && html`<section class="sec"><${Hd} t="Nhận xét" /><div>${tips.map(x => html`<button type="button" class="tip" disabled=${!x.go} onClick=${() => x.go.bud ? go('plan', {plan: 'bud'}) : go('book', {fk: '', fw: '', fc: x.go.cat, fl: '', q: '', ym: null})}><${Ic} n=${{good: 'b-check', bad: 'i-warning-circle', warn: 'i-warning-circle'}[x.tone]} c=${{good: 'cin', bad: 'cout', warn: 'cwarn'}[x.tone]} /><span>${x.text}</span></button>`)}</div></section>`}
     ${due.length > 0 && html`<section class="sec"><${Hd} t="Sắp đến hạn" a="Dự báo" on=${() => push('fore', {n: 30})} /><div>${due.map(x => html`<div class="row"><${Tile} i=${x.i} c=${x.c} /><span class="tx"><b>${x.name}</b><span class=${x.d < today() ? 'cout' : ''}>${dueText(x.d)} · ${vnd(x.a)}</span></span><button type="button" class="btn q" onClick=${x.on}>${x.do || 'Ghi'}</button></div>`)}</div></section>`}
-    <section class="sec"><${Hd} t="Gần đây" a=${D.tx.length > 0 && 'Xem tất cả'} on=${() => go('book', {fk: '', fw: '', fc: '', q: '', ym: null})} />
+    <section class="sec"><${Hd} t="Gần đây" a=${D.tx.length > 0 && 'Xem tất cả'} on=${() => go('book', {fk: '', fw: '', fc: '', fl: '', q: '', ym: null})} />
       ${D.tx.length ? html`<${DayList} list=${D.tx.filter(t => t.d <= today()).slice(0, 6)} />` : html`<div class="empty"><b>Chưa có khoản nào</b>Bấm nút dấu cộng bên dưới để ghi khoản đầu tiên.</div>`}</section>
     <section class="sec"><${Hd} t="Ví tiền" a="Thêm ví" on=${() => push('wal', {t: 'bank', v: 0})} />
       <div>${D.cash.filter(w => !w.x).map(w => html`<${WalRow} w=${w} />`)}</div>
@@ -477,15 +484,16 @@ function Nav() {
 const Chip = ({icon, v, opts, on, id, label}) => html`<label class=${'chip ' + (v ? 'on' : '')}><${Ic} n=${icon} /><span>${opts.find(o => o[0] === v)?.[1] || label}</span><${Ic} n="b-caret-down" c="cd" /><select id=${id} aria-label=${label} value=${v} onChange=${e => on(e.target.value)}>${opts.map(([k, t]) => html`<option value=${k} selected=${k === v}>${t}</option>`)}</select></label>`;
 function Book() {
   const ym = S.ym || cur(), all = listOf(ym), s = total(all), q = plain(S.q).trim(), dg = q.replace(/[.\s]/g, ''), amt = /^\d+k?$/.test(dg) ? dg.replace('k', '000') : '';
-  const hit = t => (!S.fk || t.k === S.fk) && (!S.fw || t.w === S.fw || t.to === S.fw) && (!S.fc || t.c === S.fc) && (!q || plain(`${title(t)} ${under(t)}`).includes(q) || (amt && String(t.a).startsWith(amt)));
-  const flt = S.fk || S.fw || S.fc || q, list = (q ? D.tx : all).filter(hit), cap = 150 + S.more * 150, f = total(list), io = o => list.reduce((s, t) => s + (t.k === 'x' && t.o === o ? t.a : 0), 0);
+  const hit = t => (!S.fk || t.k === S.fk) && (!S.fw || t.w === S.fw || t.to === S.fw) && (!S.fc || t.c === S.fc) && (!S.fl || t.l === S.fl) && (!q || plain(`${title(t)} ${under(t)}`).includes(q) || (amt && String(t.a).startsWith(amt)));
+  const flt = S.fk || S.fw || S.fc || S.fl || q, far = q || S.fl, list = (far ? D.tx : all).filter(hit), cap = 150 + S.more * 150, f = total(list), io = o => list.reduce((s, t) => s + (t.k === 'x' && t.o === o ? t.a : 0), 0);
   return html`<div class="page"><header class="top field"><div class="w"><${Nav} /><${Sums} s=${s} /></div></header>
   <div class="w"><div class="find"><${Ic} n="b-magnifying-glass" /><input id="tim" type="search" enterkeyhint="search" autocomplete="off" placeholder="Tìm ghi chú, danh mục, số tiền" aria-label="Tìm giao dịch" value=${S.q} onInput=${e => set({q: e.target.value, more: 0})} />${S.q && html`<button type="button" aria-label="Xóa ô tìm" onClick=${() => set({q: ''})}><${Ic} n="b-x" /></button>`}</div>
   <div class="chips"><${Chip} id="loc-loai" icon="b-arrows-down-up" label="Loại" v=${S.fk} on=${v => set({fk: v, fc: ''})} opts=${[['', 'Thu và chi'], ['e', 'Khoản chi'], ['i', 'Khoản thu'], ['t', 'Chuyển ví'], ['x', 'Vay / cho vay']]} />
     <${Chip} id="loc-dm" icon="r-tag" label="Danh mục" v=${S.fc} on=${v => set({fc: v})} opts=${[['', 'Danh mục'], ...Object.values(D.cats).filter(c => S.fk ? c.k === S.fk : true).map(c => [c.id, c.n])]} />
     <${Chip} id="loc-vi" icon="r-wallet" label="Ví" v=${S.fw} on=${v => set({fw: v})} opts=${[['', 'Mọi ví'], ...D.wal.map(w => [w.id, w.n])]} />
-    ${(S.fk || S.fw || S.fc) && html`<button type="button" class="chip" onClick=${() => set({fk: '', fw: '', fc: ''})}><${Ic} n="b-x" />Bỏ lọc</button>`}</div>
-  ${flt && list.length > 0 && html`<p class="dim" style="padding-top:14px">${q ? `${list.length} khoản trong mọi tháng` : `${list.length} khoản`}${f.e > 0 ? `, chi ${vnd(f.e)}` : ''}${f.i > 0 ? `, thu ${vnd(f.i)}` : ''}${S.fk === 'x' ? `, tiền ra ${vnd(io(-1))}, tiền vào ${vnd(io(1))}` : ''}</p>`}
+    ${(D.lab.size > 0 || S.fl) && html`<${Chip} id="loc-nhan" icon="r-tag" label="Nhãn" v=${S.fl} on=${v => set({fl: v})} opts=${[['', 'Nhãn'], ...[...D.lab.keys()].map(k => [k, k])]} />`}
+    ${(S.fk || S.fw || S.fc || S.fl) && html`<button type="button" class="chip" onClick=${() => set({fk: '', fw: '', fc: '', fl: ''})}><${Ic} n="b-x" />Bỏ lọc</button>`}</div>
+  ${flt && list.length > 0 && html`<p class="dim" style="padding-top:14px">${far ? `${list.length} khoản trong mọi tháng` : `${list.length} khoản`}${f.e > 0 ? `, chi ${vnd(f.e)}` : ''}${f.i > 0 ? `, thu ${vnd(f.i)}` : ''}${S.fk === 'x' ? `, tiền ra ${vnd(io(-1))}, tiền vào ${vnd(io(1))}` : ''}</p>`}
   ${list.length ? html`<${DayList} list=${list.slice(0, cap)} />` : html`<div class="empty"><b>${flt ? 'Không có khoản nào khớp' : `${perName(ym)} chưa có khoản nào`}</b>${flt ? 'Thử từ khác hoặc bỏ bớt bộ lọc.' : 'Bấm nút dấu cộng bên dưới để ghi.'}</div>`}
   ${list.length > cap && html`<br /><button type="button" class="btn s" onClick=${() => set({more: S.more + 1})}>Xem thêm</button>`}</div></div>`;
 }
@@ -517,7 +525,7 @@ function Report() {
   const say1 = finding(s.e, pv.all, list, (pv.part ? 'cùng kỳ ' : '') + (y ? 'năm trước' : 'tháng trước'));
   let end = now; while (ym < addM(end, -5)) end = addM(end, -1);
   const ms = (y ? Array.from({length: 12}, (_, i) => `${yr}-${p2(i + 1)}`) : Array.from({length: 6}, (_, i) => addM(end, i - 5))).map(id => ({id, l: (y ? '' : 'T') + +id.slice(5), ...total(listOf(id))}));
-  const openC = id => go('book', {fk: '', fw: '', fc: id, q: ''});
+  const openC = id => go('book', {fk: '', fw: '', fc: id, fl: '', q: ''});
   return html`<div class="page"><header class="top field" style="position:static"><div class="w"><${Seg} label="Xem theo" v=${S.rep} on=${v => set({rep: v})} opts=${[['m', 'Theo tháng'], ['y', 'Theo năm']]} />
     ${y ? html`<div class="mnav"><button type="button" class="ib" aria-label="Năm trước" onClick=${() => set({yr: yr - 1})}><${Ic} n="b-caret-left" /></button><h1>Năm ${yr}</h1><button type="button" class="ib" aria-label="Năm sau" disabled=${yr >= +now.slice(0, 4)} onClick=${() => set({yr: yr + 1})}><${Ic} n="b-caret-right" /></button></div>` : html`<${Nav} />`}
     <${Sums} s=${s} /></div></header>
@@ -526,6 +534,7 @@ function Report() {
     ${s.e > 0 && html`<section class="sec"><${Hd} t="Tiền chi vào đâu" /><${CatBars} list=${list} k="e" on=${!y && openC} /></section>`}
     <section class="sec"><${Hd} t=${y ? 'Thu và chi từng tháng' : 'Sáu tháng gần đây'} /><${Cols} list=${ms} sel=${y ? '' : ym} on=${id => { if (id <= now) set({rep: 'm', ym: id === now ? null : id, day: 0}); }} /></section>
     ${!y && s.e > 0 && html`<section class="sec"><${Hd} t="Chi từng ngày" /><${Days} ym=${ym} list=${list} /></section>`}
+    ${list.some(t => t.l) && html`<section class="sec"><${Hd} t="Theo nhãn" /><div>${[...D.lab.keys()].map(n => [n, list.filter(t => t.l === n)]).filter(x => x[1].length).map(([n, l]) => html`<button type="button" class="row" onClick=${() => push('label', {n})}><${Tile} i="ticket" c="4" /><span class="tx"><b>${n}</b><span>${l.length} khoản</span></span><span class="am">${num(total(l).e)}</span></button>`)}</div></section>`}
     ${list.some(t => t.k === 'x') && html`<section class="sec"><${Hd} t="Vay / cho vay" /><p class="dim">Không tính vào thu, chi ở trên.</p><div>${Object.entries(LM).map(([k, m]) => [m, list.reduce((s, t) => s + (t.k === 'x' && modeOf(t) === k ? t.a : 0), 0)]).filter(x => x[1]).map(([m, a]) => html`<div class="row"><${Tile} i=${m.i} c=${m.c} /><span class="tx"><b>${m.t}</b></span><span class="am">${hid((m.o > 0 ? '+' : '−') + nf(a))}</span></div>`)}</div></section>`}
     ${s.i > 0 && html`<section class="sec"><${Hd} t="Tiền thu từ đâu" /><${CatBars} list=${list} k="i" on=${!y && openC} /></section>`}`}
     ${!y && html`<${Sources} ym=${ym} /><${Closing} ym=${ym} />`}
@@ -611,7 +620,7 @@ X.tx = ({f}) => {
     const clear = f.auto && f.k === 'x' ? fill(f, 0) : {};
     if (k === 't') { const c = D.wal.filter(w => !w.x); setF({k, ...clear, w: c.find(w => w.t === 'bank')?.id || c[0].id, to: c.find(w => w.t === 'cash')?.id || c[1].id}); }
     else if (k === 'x') setF({k, c: '', m: 'lend', b: '', sep: 0, who: f.who || '', due: f.due || '', w: loanW()});
-    else setF({k, ...clear, c: '', w: wal(f.w)?.t === 'saving' || !f.w ? lastW(k) : f.w});
+    else setF({k, ...clear, c: '', parts: null, w: wal(f.w)?.t === 'saving' || !f.w ? lastW(k) : f.w});
   };
   const typing = {onFocus: () => setF({kb: 1}), onBlur: () => setF({kb: 0}), onKeyDown: e => e.key === 'Enter' && e.target.blur()};
   const wc = (key, all, none, lead) => html`<label class="chip">${lead && html`<em>${lead}</em>`}<${Ic} n=${'i-' + (wal(f[key]) ? wIcon(wal(f[key]))[1] : 'wallet')} /><span>${wName(f[key])}</span><${Ic} n="b-caret-down" c="cd" /><select id=${'tx-' + key} aria-label=${lead ? `${lead} ví` : M ? (M.o < 0 ? 'Lấy từ ví' : 'Tiền vào ví') : 'Ví'} value=${f[key]} onChange=${e => setF({[key]: e.target.value})}>${none && html`<option value="" selected=${!f[key]}>Không tính vào ví</option>`}${D.wal.filter(w => (!w.x || w.id === f[key]) && (all || w.t !== 'saving' || w.id === f[key])).map(w => html`<option value=${w.id} selected=${w.id === f[key]}>${w.n} (${vnd(D.bal[w.id])})</option>`)}</select></label>`;
@@ -625,8 +634,37 @@ X.tx = ({f}) => {
     <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.a ? words(f.a) : f.many ? 'Thấy nhiều số tiền, bấm số cần ghi' : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({a: t.a, q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${brief(t.a)}</button>`)}</div>` : 'Bấm số bên dưới'}</div></div>
   <div class="bd">${f.k === 't' ? html`<div class="mv">${wc('w', 1, 0, 'Từ')}${wc('to', 1, 0, 'Sang')}<button type="button" class="swap" aria-label="Đổi chiều chuyển" onClick=${() => setF({w: f.to, to: f.w})}><${Ic} n="b-arrows-down-up" /></button></div><div class="det" style="grid-template-columns:1fr">${dc}</div>${note}`
     : M ? html`${f.old ? html`<p style="font-weight:600;padding:2px 2px 10px">${title(f.old)}</p>` : html`<${LoanWho} f=${f} typing=${typing} />`}<div class="det">${wc('w', 0, 1)}${dc}</div>${!f.old && !M.pay && html`<${LoanDue} f=${f} />`}${note}`
-    : html`<div class="det">${wc('w')}${dc}</div>${note}<div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id, qc: ''})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
+    : html`${f.old?.h && html`<${Bill} t=${f.old} />`}<div class="det">${wc('w')}${dc}</div>${note}<div class="det" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" class="chip" onClick=${() => push('lab', {v: f.l || ''})}><${Ic} n="r-tag" /><span>${f.l || 'Nhãn'}</span></button>${!f.old?.g && html`<button type="button" class="chip" onClick=${() => f.a && !badSum(f) ? push('split', {k: f.k, a: f.a, c: f.c, parts: f.parts?.length ? f.parts : [{c: '', a: 0}]}) : setF({err: 'Nhập tổng số tiền trước khi tách'})}><${Ic} n="r-receipt" /><span>${f.parts?.length ? `Đã tách ${f.parts.length + 1} mục` : 'Tách mục'}</span></button>`}</div><div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id, qc: ''})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
   ${!f.kb && html`<div class="pad field">${PAD.map(k => k === 'ok' ? html`<button type="button" class="ok" onClick=${saveTx}>Lưu</button>` : html`<button type="button" class=${OPS[k] && k !== '.' ? 'op' : k === '000' ? 'ooo' : ''} aria-label=${OPS[k]?.[1] || k} onClick=${() => press(k)}>${OPS[k]?.[0] ? html`<${Ic} n=${OPS[k][0]} />` : k === '.' ? ',' : k}</button>`)}</div>`}`;
+};
+const Bill = ({t}) => { const l = D.tx.filter(x => x.h === t.h); return l.length > 1 ? html`<p class="more" style="padding-bottom:10px">Một phần của hóa đơn ${vnd(l.reduce((s, x) => s + x.a, 0))}, tách thành ${l.length} mục. Sửa hay xóa chỉ đổi phần này.</p>` : ''; };
+/* nhãn của một khoản */
+X.lab = ({f}) => {
+  const ok = v => { pop(); setF({l: sameLab(v)}); }, q = plain(f.v).trim(), l = [...D.lab.keys()].filter(k => k !== f.v && plain(k).includes(q)).slice(0, 12);
+  return html`<${Sheet} t="Gắn nhãn" left="Hủy" foot=${html`<${Save} t="Xong" on=${() => ok(f.v)} />`}><${Text} id="l-n" label="Nhãn" v=${f.v} on=${v => setF({v})} ph="Ví dụ: Đà Lạt 2027" max=${30} hint="Gom các khoản của một chuyến đi, một đám cưới, một lần sửa nhà. Danh mục vẫn giữ nguyên." />
+    ${l.length > 0 && html`<span class="lb">Đã dùng</span><div class="wrapc">${l.map(k => html`<button type="button" class="chip" onClick=${() => ok(k)}><${Ic} n="r-tag" /><span>${k}</span></button>`)}</div>`}
+    ${f.v && html`<br /><button type="button" class="btn s" onClick=${() => ok('')}>Bỏ nhãn</button>`}<//>`;
+};
+/* tách một hóa đơn */
+X.split = ({f}) => {
+  const cats = [['', 'Chọn danh mục'], ...catList(f.k).map(c => [c.id, c.n])], put = (i, p) => setF({parts: f.parts.map((x, j) => j === i ? {...x, ...p} : x)}), s = Core.splitRest(f.a, f.c, f.parts);
+  const ok = () => { if (s.err) return setF({err: s.err}); pop(); setF({parts: f.parts, c: f.c, qc: ''}); };
+  return html`<${Sheet} t="Tách mục" left="Hủy" foot=${html`<${Save} t="Xong" on=${ok} />`}><div class="zone"><span class="dim">Tổng hóa đơn</span><${Fig} n=${f.a} /><span class=${s.rest <= 0 ? 'cout' : ''}>${s.rest > 0 ? `Còn lại ${vnd(s.rest)}` : `Vượt tổng ${vnd(-s.rest)}`}</span></div><br />
+    <${Pick} id="s-c" label="Phần còn lại vào mục" v=${f.c} on=${c => setF({c})} opts=${cats} />
+    ${f.parts.map((x, i) => html`<div key=${i}><${Pick} id=${'s-c' + i} label=${`Mục tách ${i + 1}`} v=${x.c} on=${c => put(i, {c})} opts=${cats} /><${Money} id=${'s-a' + i} label="Số tiền" v=${x.a} on=${a => put(i, {a})} /></div>`)}
+    ${f.parts.length < 9 && html`<button type="button" class="btn s" onClick=${() => setF({parts: [...f.parts, {c: '', a: 0}]})}><${Ic} n="b-plus" />Thêm mục</button>`}
+    ${f.parts.length > 1 && html`<br /><button type="button" class="btn s" onClick=${() => setF({parts: f.parts.slice(0, -1)})}>Bỏ mục tách ${f.parts.length}</button>`}
+    <br /><button type="button" class="btn s" onClick=${() => { pop(); setF({parts: null}); }}>Không tách</button><//>`;
+};
+/* mọi khoản của một nhãn */
+X.label = ({f}) => {
+  const o = D.lab.get(f.n); if (!o) return html`<${Sheet} t="Nhãn"><p>Nhãn này không còn khoản nào.</p><//>`;
+  const s = total(o.l), all = (to, msg) => { const ops = {}, un = {}; for (const t of o.l) { const m = month(t.d); (ops[m] ||= {tx: {}}).tx[t.id] = {l: to}; (un[m] ||= {tx: {}}).tx[t.id] = {l: f.n}; } return done(Object.entries(ops), msg, Object.entries(un)); };
+  const ren = () => { const to = f.v.trim().replace(/\s+/g, ' ').slice(0, 30); if (!to) return setF({err: 'Nhập tên nhãn mới'}); if (to === f.n) return setF({ed: 0}); all(to, D.lab.has(to) ? `Đã gộp vào nhãn ${to}.` : `Đã đổi tên nhãn thành ${to}.`); };
+  return html`<${Sheet} t=${f.n}><div class="zone"><span class="dim">Đã chi</span><${Fig} n=${s.e} /><span>${o.l.length} khoản, từ ${dm(o.l[o.l.length - 1].d)} đến ${dm(o.l[0].d)}${s.i ? `. Thu ${vnd(s.i)}` : ''}</span></div>
+    ${s.e > 0 && html`<${Hd} t="Chi vào đâu" /><${CatBars} list=${o.l} k="e" />`}<br />
+    <button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fk: '', fw: '', fc: '', fl: f.n, q: ''}); }}>Xem các khoản</button><br />
+    ${f.ed ? html`<${Text} id="l-r" label="Tên mới" v=${f.v} on=${v => setF({v})} max=${30} hint=${D.lab.has(f.v.trim()) && f.v.trim() !== f.n ? 'Nhãn này đã có, hai nhãn sẽ gộp làm một.' : ''} /><button type="button" class="btn" onClick=${ren}>Đổi tên</button>` : html`<button type="button" class="btn s" onClick=${() => setF({ed: 1, v: f.n})}>Đổi tên</button><br /><button type="button" class="btn s cout" onClick=${() => all(null, `Đã bỏ nhãn ${f.n}. Các khoản vẫn còn.`)}>Bỏ nhãn này</button>`}<//>`;
 };
 /* vay nợ trong bảng nhập: loại, rồi tên người (vay mới) hoặc người đang nợ (thu, trả) */
 const LoanWho = ({f, typing}) => {
@@ -649,12 +687,34 @@ X.card = ({f}) => {
     <div><${Fact} t="Hạn mức tín dụng" v=${k.lim ? vnd(k.lim) : 'Chưa đặt'} /><${Fact} t="Ngày sao kê" v=${k.st ? `Ngày ${k.st}` : 'Chưa đặt'} /><${Fact} t="Ngày đến hạn" v=${k.pd ? `Ngày ${k.pd}` : 'Chưa đặt'} />
     ${k.stmt && html`<${Fact} t=${`Còn phải trả của kỳ ${dm(k.stmt)}`} v=${vnd(k.bill)} />${k.bill > 0 && html`<${Fact} t="Hạn trả" v=${dueText(k.due)} c=${k.due < today() ? 'cout' : ''} />`}`}</div>
     <p class="dim" style="padding:14px 0;font-size:.92rem">Mua bằng thẻ được tính là chi vào ngày mua. Trả thẻ là chuyển tiền từ ví sang thẻ, không tính chi lần nữa.</p>
-    <button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: k.id, fk: '', fc: '', q: ''}); }}>Xem giao dịch của thẻ</button><//>`;
+    <button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: k.id, fk: '', fc: '', fl: '', q: ''}); }}>Xem giao dịch của thẻ</button><//>`;
 };
 /* tài sản ròng tính từ đâu */
-X.worth = () => { const w = D.worth, a = owed('lend'), b = owed('borrow'); return html`<${Sheet} t="Tài sản ròng"><div class="zone"><span class="dim">Ước tính</span><${Fig} n=${w.net} /><span>Tổng số dư ví + phải thu − phải trả</span></div>
-  <div><${Fact} t="Tiền khả dụng" v=${num(w.free)} /><${Fact} t="Tiền để dành" v=${num(w.saved)} /><${Fact} t="Dư nợ thẻ tín dụng" v=${num(-w.card)} c=${w.card ? 'cout' : ''} />${w.wallets !== w.free + w.saved - w.card && html`<${Fact} t="Tiền dư trong thẻ" v=${num(w.wallets - w.free - w.saved + w.card)} />`}<${Fact} t="Tổng số dư ví" v=${num(w.wallets)} /><${Fact} t="Phải thu" v=${num(a)} /><${Fact} t="Phải trả" v=${num(-b)} /></div>
-  <p class="dim" style="padding-top:14px;font-size:.92rem">Tiền khả dụng là tiền mặt, ngân hàng và ví điện tử, chưa gồm tiền để dành. Ví đang ẩn không được tính. Nhà, xe, vàng chưa ghi trong sổ thì không có ở đây.</p><//>`; };
+X.worth = () => { const w = D.worth, a = owed('lend'), b = owed('borrow'); return html`<${Sheet} t="Tài sản ròng"><div class="zone"><span class="dim">Ước tính</span><${Fig} n=${w.net} /><span>Tổng số dư ví + phải thu − phải trả${w.other ? ' + tài sản khác' : ''}</span></div>
+  <div><${Fact} t="Tiền khả dụng" v=${num(w.free)} /><${Fact} t="Tiền để dành" v=${num(w.saved)} /><${Fact} t="Dư nợ thẻ tín dụng" v=${num(-w.card)} c=${w.card ? 'cout' : ''} />${w.wallets !== w.free + w.saved - w.card && html`<${Fact} t="Tiền dư trong thẻ" v=${num(w.wallets - w.free - w.saved + w.card)} />`}<${Fact} t="Tổng số dư ví" v=${num(w.wallets)} /><${Fact} t="Phải thu" v=${num(a)} /><${Fact} t="Phải trả" v=${num(-b)} />${w.other > 0 && html`<${Fact} t="Tài sản khác" v=${num(w.other)} />`}</div>
+  <${Hd} t="Tài sản khác" a="Thêm" on=${() => push('asset', {t: 'gold', n: '', q: '', u: AT.gold[2], p: 0, c: 0, d: today()})} />
+  ${D.assets.length ? html`<div>${D.assets.map(x => { const old = days(x.d, today()), g = x.c ? x.v - x.c : 0; return html`<button type="button" class="row" onClick=${() => push('asset', {...x, q: x.q == null ? '' : qt(x.q), u: x.u || '', c: x.c || 0})}><${Tile} i=${(AT[x.t] || AT.other)[1]} c=${(AT[x.t] || AT.other)[3]} /><span class="tx"><b>${x.n}</b><span class=${old > (AT[x.t]?.[4] || 30) ? 'cwarn' : ''}>${x.q == null ? '' : `${hid(qt(x.q))} ${x.u || 'đơn vị'} · `}giá ngày ${dm(x.d)}${old > (AT[x.t]?.[4] || 30) ? ', nên cập nhật' : ''}</span>${x.c > 0 && html`<span>${g < 0 ? 'Tạm lỗ' : 'Tạm lãi'} ${vnd(Math.abs(g))}</span>`}</span><span class="am">${num(x.v)}</span></button>`; })}</div>` : html`<p class="dim">Vàng, chứng khoán, nhà, xe. Giá do mình tự nhập, app không lấy giá từ mạng.</p>`}
+  <p class="dim" style="padding-top:14px;font-size:.92rem">Tiền khả dụng là tiền mặt, ngân hàng và ví điện tử, chưa gồm tiền để dành. Ví đang ẩn không được tính. Tài sản khác chỉ cộng vào tài sản ròng, không tính vào tiền khả dụng hay dự báo.</p><//>`; };
+/* tài sản khác: tên loại, hình, đơn vị, màu, số ngày thì giá coi là cũ */
+const AT = {gold: ['Vàng', 'money-wavy', 'chỉ', 5, 30], stock: ['Cổ phiếu', 'chart-line-up', 'cổ phiếu', 0, 30], fund: ['Chứng chỉ quỹ', 'chart-bar', 'ccq', 4, 30], house: ['Nhà, đất', 'house', '', 2, 365], car: ['Xe', 'car', '', 1, 365], other: ['Khác', 'dots-three-outline', '', 3, 90]};
+const qt = q => q.toLocaleString('vi-VN', {maximumFractionDigits: 4});
+X.asset = ({f}) => {
+  const old = f.id && D.assets.find(x => x.id === f.id), part = ['gold', 'stock', 'fund', 'other'].includes(f.t), q = part && f.q.trim() ? Core.readQty(f.q) : null, v = Core.assetValue({q, p: f.p}), bad = part && f.q.trim() && q == null, one = f.u.trim() || 'đơn vị', raw = x => ({n: x.n, t: x.t, q: x.q ?? null, u: x.u || null, p: x.p, c: x.c || null, d: x.d, s: x.s || 0});
+  const save = () => {
+    if (bad) return setF({err: 'Số lượng chưa đúng, ví dụ 2,5'}); if (!f.p) return setF({err: q == null ? 'Nhập giá trị hiện tại' : 'Nhập giá hiện tại'}); if (v > 1e15) return setF({err: 'Giá trị quá lớn, xem lại số lượng và giá'}); if (!f.d || f.d > today()) return setF({err: 'Ngày của giá không được ở tương lai'});
+    const id = f.id || uid(), n = f.n.trim() || AT[f.t][0]; done([cfgOp({assets: {[id]: raw({...f, n, q, u: q == null ? '' : f.u.trim(), s: old ? old.s : Date.now()})}})], old ? `Đã cập nhật ${n}.` : `Đã thêm ${n}.`, [['cfg', {assets: {[id]: old ? raw(old) : null}}]]);
+  };
+  return html`<${Sheet} t=${old ? 'Sửa tài sản' : 'Thêm tài sản'} left="Hủy" foot=${html`<${Save} on=${save} />`}>
+    <${Pick} id="a-t" label="Loại" v=${f.t} on=${t => setF({t, u: AT[t]?.[2] || ''})} opts=${Object.entries(AT).map(([k, x]) => [k, x[0]])} />
+    <${Text} id="a-n" label="Tên" v=${f.n} on=${n => setF({n})} ph=${AT[f.t]?.[0]} max=${30} />
+    ${part && html`<div class="two"><${Text} id="a-q" label="Số lượng" v=${f.q} on=${q => setF({q})} ph="2,5" max=${16} /><${Text} id="a-u" label="Đơn vị" v=${f.u} on=${u => setF({u})} ph="chỉ" max=${12} /></div>`}
+    <${Money} id="a-p" label=${q == null ? 'Giá trị hiện tại' : `Giá hiện tại của 1 ${one}`} v=${f.p} on=${p => setF({p, d: today()})} />
+    ${bad ? html`<p class="cout" style="padding-bottom:12px">Số lượng chưa đúng, ví dụ 2,5</p>` : q != null && f.p > 0 && html`<p style="font-weight:600;padding-bottom:12px">${qt(q)} ${one} bằng ${vnd(v)}</p>`}
+    <${DateF} id="a-d" label="Giá của ngày" v=${f.d} on=${d => setF({d})} />
+    <${Money} id="a-c" label="Tổng tiền đã mua" v=${f.c} on=${c => setF({c})} hint="Không bắt buộc. Có số này thì app tính được tạm lãi, lỗ." />
+    <p class="dim" style="font-size:.92rem;padding-bottom:12px">Thêm ở đây không trừ tiền trong ví. Nếu vừa mua bằng tiền trong ví, ghi thêm một khoản chi để số dư ví đúng.</p>
+    ${old && html`<button type="button" class="btn s cout" onClick=${() => done([cfgOp({assets: {[old.id]: null}})], `Đã xóa ${old.n}.`, [['cfg', {assets: {[old.id]: raw(old)}}]])}>Xóa tài sản</button>`}<//>`;
+};
 /* dự báo dòng tiền */
 X.fore = ({f}) => {
   const n = f.n || 30, w = D.wal.filter(w => !w.x && w.t !== 'saving' && w.t !== 'credit'), b = Core.balances(w, D.tx, today()), start = w.reduce((s, x) => s + b[x.id], 0);
@@ -766,7 +826,7 @@ X.wal = ({f}) => {
     <${Money} id="w-v" label=${cr ? 'Đang nợ thẻ' : f.neg ? 'Đang âm' : 'Số dư hiện tại'} v=${f.v} on=${v => setF({v})} hint=${w ? 'Sửa số này nếu lệch với tiền thật.' : ''} />
     ${cr && html`<${Money} id="w-l" label="Hạn mức tín dụng" v=${f.lim} on=${lim => setF({lim})} hint="Không bắt buộc" /><div class="two"><${Pick} id="w-s" label="Ngày sao kê" v=${String(f.st || '')} on=${st => setF({st})} opts=${DAYS} /><${Pick} id="w-p" label="Ngày đến hạn" v=${String(f.pd || '')} on=${pd => setF({pd})} opts=${DAYS} /></div>`}
     ${w && html`<${Tog} t="Ẩn ví, không tính vào tổng" v=${f.x} on=${x => setF({x})} /><br />
-      <button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: w.id, fk: '', fc: '', q: ''}); }}>Xem giao dịch của ví này</button>
+      <button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: w.id, fk: '', fc: '', fl: '', q: ''}); }}>Xem giao dịch của ví này</button>
       ${!D.used[w.id] && D.wal.length > 1 && html`<br /><button type="button" class="btn s cout" onClick=${() => { done([cfgOp({wallets: {[w.id]: null}})], `Đã xóa ví ${w.n}.`, [['cfg', {wallets: {[w.id]: strip(w)}}]]); }}>Xóa ví</button>`}`}<//>`;
 };
 const strip = ({id, pay, got, left, ...o}) => o;
@@ -782,7 +842,7 @@ X.goal = ({f}) => {
     <${Money} id="g-g" label="Cần có" v=${f.goal} on=${goal => setF({goal})} />
     <${DateF} id="g-d" label="Muốn đủ trước ngày" v=${f.due} on=${due => setF({due})} none="Không bắt buộc" />
     <${Money} id="g-v" label="Đã có sẵn" v=${f.v} on=${v => setF({v})} hint=${w ? '' : 'Số này được cộng vào tổng tiền đang có.'} />
-    ${w && html`<button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: w.id, fk: '', fc: '', q: ''}); }}>Xem các lần bỏ vào, rút ra</button>
+    ${w && html`<button type="button" class="btn s" onClick=${() => { S.sheets = []; go('book', {fw: w.id, fk: '', fc: '', fl: '', q: ''}); }}>Xem các lần bỏ vào, rút ra</button>
       ${!D.used[w.id] && html`<br /><button type="button" class="btn s cout" onClick=${() => { done([cfgOp({wallets: {[w.id]: null}})], `Đã xóa mục tiêu ${w.n}.`, [['cfg', {wallets: {[w.id]: strip(w)}}]]); }}>Xóa mục tiêu</button>`}`}<//>`;
 };
 /* hạn mức */
@@ -925,7 +985,7 @@ const Fact = ({t, v, c}) => html`<div class="row"><span class="tx"><b>${t}</b></
 X.rest = ({f}) => {
   const now = Core.countTx(live()), run = async () => { setF({busy: 1}); const e = await replaceAll(f.docs, 'restore'); if (e) return setF({busy: 0, err: e}); S.sheets = []; S.ym = null; go('home'); say(`Đã khôi phục ${f.n} khoản.`); };
   return html`<${Sheet} t="Khôi phục sổ" left="Quay lại" foot=${html`<button type="button" class="btn" disabled=${f.busy} onClick=${run}>${f.busy ? 'Đang khôi phục…' : now ? `Thay ${now} khoản đang có bằng ${f.n} khoản này` : `Khôi phục ${f.n} khoản`}</button>`}>
-    <div><${Fact} t="Ngày sao lưu" v=${f.at ? when(Date.parse(f.at)) : 'Không rõ'} /><${Fact} t="Giao dịch" v=${f.n} /><${Fact} t="Ví, mục tiêu" v=${f.wallets} /><${Fact} t="Khoản định kỳ" v=${f.rec} /><${Fact} t="Vay nợ" v=${f.debts} />${f.bad > 0 && html`<${Fact} t="Giao dịch không hợp lệ" v=${f.bad} c="cout" />`}</div>
+    <div><${Fact} t="Ngày sao lưu" v=${f.at ? when(Date.parse(f.at)) : 'Không rõ'} /><${Fact} t="Giao dịch" v=${f.n} /><${Fact} t="Ví, mục tiêu" v=${f.wallets} /><${Fact} t="Khoản định kỳ" v=${f.rec} /><${Fact} t="Vay nợ" v=${f.debts} />${f.assets > 0 && html`<${Fact} t="Tài sản khác" v=${f.assets} />`}${f.bad > 0 && html`<${Fact} t="Giao dịch không hợp lệ" v=${f.bad} c="cout" />`}</div>
     ${f.bad > 0 && html`<p class="hint">Các khoản không hợp lệ vẫn được giữ lại, không tính vào số dư. Xem ở mục Kiểm tra dữ liệu.</p>`}
     ${now > 0 && html`<p style="padding-top:14px">Sổ đang có được giữ lại một bản trong mục Bản lưu tự động trước khi thay.</p>`}<//>`;
 };
@@ -1071,10 +1131,10 @@ function xlsx(sheets) {
   return zip(files);
 }
 const KN = {e: 'Chi', i: 'Thu', t: 'Chuyển ví'};
-const tableTx = () => [['Ngày', 'Loại', 'Danh mục', 'Nội dung', 'Ví', 'Thu', 'Chi', 'Chuyển, vay nợ'], ...[...D.tx].reverse().map(t => [{d: t.d}, KN[t.k] || LM[modeOf(t)].t, t.c ? cat(t.c).n : '', t.k === 'e' || t.k === 'i' ? t.n || '' : title(t), t.k === 't' ? under(t) : wName(t.w), t.k === 'i' ? t.a : '', t.k === 'e' ? t.a : '', t.k === 't' ? t.a : t.k === 'x' ? t.a * t.o : ''])];
+const tableTx = () => [['Ngày', 'Loại', 'Danh mục', 'Nội dung', 'Ví', 'Thu', 'Chi', 'Chuyển, vay nợ', 'Nhãn'], ...[...D.tx].reverse().map(t => [{d: t.d}, KN[t.k] || LM[modeOf(t)].t, t.c ? cat(t.c).n : '', t.k === 'e' || t.k === 'i' ? t.n || '' : title(t), t.k === 't' ? `${wName(t.w)} → ${wName(t.to)}` : wName(t.w), t.k === 'i' ? t.a : '', t.k === 'e' ? t.a : '', t.k === 't' ? t.a : t.k === 'x' ? t.a * t.o : '', t.l || ''])];
 async function exportX() {
   const ms = Object.keys(D.per).sort().map(ym => { const s = total(D.per[ym]); return [perName(ym), s.i, s.e, s.net]; });
-  const data = xlsx([{name: 'Giao dịch', w: [12, 11, 16, 30, 24, 15, 15, 17], rows: tableTx()}, {name: 'Theo tháng', w: [16, 16, 16, 16], rows: [['Tháng', 'Thu', 'Chi', 'Còn lại'], ...ms]}, {name: 'Ví', w: [26, 24, 18], rows: [['Ví', 'Loại', 'Số dư'], ...D.wal.map(w => [w.n, WT[w.t][0], D.bal[w.id]])]}, ...(D.debts.length ? [{name: 'Vay, cho vay', w: [24, 12, 16, 16, 16, 14, 14], rows: [['Người', 'Loại', 'Số tiền', 'Đã trả', 'Còn lại', 'Ngày vay', 'Hẹn trả'], ...D.debts.map(d => [d.who, d.dir === 'lend' ? 'Cho vay' : 'Đi vay', d.a, d.got, d.left, d.d ? {d: d.d} : '', d.due ? {d: d.due} : ''])]}] : [])]);
+  const data = xlsx([{name: 'Giao dịch', w: [12, 11, 16, 30, 24, 15, 15, 17, 18], rows: tableTx()}, {name: 'Theo tháng', w: [16, 16, 16, 16], rows: [['Tháng', 'Thu', 'Chi', 'Còn lại'], ...ms]}, {name: 'Ví', w: [26, 24, 18], rows: [['Ví', 'Loại', 'Số dư'], ...D.wal.map(w => [w.n, WT[w.t][0], D.bal[w.id]])]}, ...(D.debts.length ? [{name: 'Vay, cho vay', w: [24, 12, 16, 16, 16, 14, 14], rows: [['Người', 'Loại', 'Số tiền', 'Đã trả', 'Còn lại', 'Ngày vay', 'Hẹn trả'], ...D.debts.map(d => [d.who, d.dir === 'lend' ? 'Cho vay' : 'Đi vay', d.a, d.got, d.left, d.d ? {d: d.d} : '', d.due ? {d: d.due} : ''])]}] : []), ...(D.assets.length ? [{name: 'Tài sản khác', w: [26, 16, 12, 12, 16, 18, 14, 18], rows: [['Tên', 'Loại', 'Số lượng', 'Đơn vị', 'Giá', 'Giá trị', 'Giá ngày', 'Tiền đã mua'], ...D.assets.map(x => [x.n, (AT[x.t] || AT.other)[0], x.q == null ? '' : qt(x.q), x.u || '', x.p, x.v, {d: x.d}, x.c || ''])]}] : [])]);
   try { await DL.save({filename: `${FILE}-${today()}.xlsx`, data}); setF({msg: 'Đã xuất file'}); }
   catch (e) { setF({msg: e?.code === 'declined' ? 'Đã hủy' : e?.code === 'rate_limited' ? 'Đợi một chút rồi bấm lại' : 'Máy này không lưu được file, thử mở trên máy tính'}); }
 }
@@ -1082,7 +1142,7 @@ const copyT = () => navigator.clipboard.writeText(tableTx().map(r => r.map(v => 
 
 /* ---------- sample ledger, shown only on request and never saved ---------- */
 function openDemo() { S.demo = sample(); S.sheets = []; S.ym = null; change(); go('home'); }
-const closeDemo = () => { S.demo = null; S.sheets = []; S.ym = null; S.toast = null; go('home', {fk: '', fw: '', fc: '', q: ''}); change(); };
+const closeDemo = () => { S.demo = null; S.sheets = []; S.ym = null; S.toast = null; go('home', {fk: '', fw: '', fc: '', fl: '', q: ''}); change(); };
 function sample() {
   let seed = 11, n = 0; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, amt = (a, b, st = 1000) => Math.round((a + rnd() * (b - a)) / st) * st, pick = a => a[Math.floor(rnd() * a.length)];
   const T = today(), o = {}, add = (d, k, a, c, w, nt = '', x = {}) => { if (d <= T) (o[month(d)] ||= {tx: {}}).tx['m' + ++n] = {k, a, c, w, d, n: nt, s: n, ...x}; };
@@ -1135,7 +1195,7 @@ const note = () => {
 let pageKey = '', page = null;
 function App() {
   /* the page behind a sheet is kept as is while only the sheet changes, so typing stays quick */
-  const key = [S.tab, S.ym, S.yr, S.rep, S.plan, S.q, S.fk, S.fw, S.fc, S.day, S.more, S.hide, S.size, S.slow, S.fresh1, L.mode, JSON.stringify(S.ob), rev, today(), !!top()].join('|'), ready = S.demo || L.mode === 'cloud' || L.mode === 'local';
+  const key = [S.tab, S.ym, S.yr, S.rep, S.plan, S.q, S.fk, S.fw, S.fc, S.fl, S.day, S.more, S.hide, S.size, S.slow, S.fresh1, L.mode, JSON.stringify(S.ob), rev, today(), !!top()].join('|'), ready = S.demo || L.mode === 'cloud' || L.mode === 'local';
   if (S.lock) { pageKey = ''; return html`<${Lock} />`; }
   if (key !== pageKey) { pageKey = key; page = html`<main inert=${!!top()}><${(ready && {book: Book, rep: Report, plan: Plan}[S.tab]) || Home} /></main>`; }
   const sh = (ready || L.mode === 'broken') && top(), V = sh && X[sh.t];

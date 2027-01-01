@@ -29,7 +29,7 @@ test('health: finds problems and changes nothing', () => {
   A.equal(h.n, 11); A.equal(by('ok'), ''); A.equal(by('same'), 'dup'); A.equal(by('nocat'), 'cat'); A.equal(by('nowal'), 'wal'); A.equal(by('neg'), 'bad'); A.equal(by('str'), 'bad'); A.equal(by('date'), 'bad'); A.equal(by('loan'), 'debt'); A.equal(by('fut'), 'date'); A.equal(by('r2'), 'dup'); A.equal(JSON.stringify(docs), was);
 });
 const W = [{id: 'nh', t: 'bank', o: 1000}, {id: 'qt', t: 'saving', o: 500}, {id: 'the', t: 'credit', o: -300, n: 'Thẻ', lim: 1000, st: 10, pd: 25}, {id: 'an', t: 'cash', o: 99, x: true}];
-test('worth: net = wallets + lent - owed; free, saved and card debt apart', () => { A.deepEqual(C.worth(W, C.balances(W, [], null), 200, 50), {wallets: 1200, free: 1000, saved: 500, card: 300, net: 1350}); A.equal(C.keepRate({i: 0, e: 5}), null); A.equal(C.keepRate({i: 100, e: 25}), .75); });
+test('worth: net = wallets + lent - owed; free, saved and card debt apart', () => { A.deepEqual(C.worth(W, C.balances(W, [], null), 200, 50), {wallets: 1200, free: 1000, saved: 500, card: 300, other: 0, net: 1350}); A.equal(C.keepRate({i: 0, e: 5}), null); A.equal(C.keepRate({i: 100, e: 25}), .75); });
 test('card: statement, due day, later spending waits for the next one, payments count', () => {
   const tx = [{k: 'e', a: 100, w: 'the', d: '2026-12-05'}, {k: 'e', a: 50, w: 'the', d: '2026-12-12'}, {k: 't', a: 150, w: 'nh', to: 'the', d: '2026-12-13'}], c = C.card(W[2], tx, '2026-12-15');
   A.deepEqual([c.debt, c.left, c.stmt, c.due, c.bill], [300, 700, '2026-12-10', '2026-12-25', 250]);
@@ -121,4 +121,15 @@ test('bank: xlsx, html named xls, utf-16, refused files', async () => {
   const [x] = await csv('<html><table><tr><th>Ngày</th><th>Nội dung</th><th>Số tiền</th></tr><tr><td>1/12/2026</td><td>A&amp;B<br>C</td><td>-5,000</td></tr></table>'); A.deepEqual(x[1], ['1/12/2026', 'A&B C', '-5,000']);
   const [y] = await C.readTables(new Uint8Array(Buffer.from('\uFEFFNgày\tSố tiền\n1/12/2026\t-5000', 'utf16le'))); A.deepEqual(y[1], ['1/12/2026', '-5000']);
   await A.rejects(csv('%PDF-1.7'), /PDF/); await A.rejects(C.readTables(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1])), /xls/); await A.rejects(C.readTables(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])), /hỏng/);
+});
+test('assets, quantities, split bills', () => {
+  for (const [s, n] of [['2,5', 2.5], ['2.5', 2.5], ['1.000', 1000], ['1.000,5', 1000.5], ['0.125', .125], ['0', null], ['a', null], ['-1', null], ['1,2,3', null], ['1.00.0', null]]) A.equal(C.readQty(s), n, s);
+  A.equal(C.assetValue({q: 2.5, p: 8000001}), 20000003); A.equal(C.assetValue({q: null, p: 5}), 5); A.equal(C.worth([{id: 'a', t: 'cash'}], {a: 10}, 3, 2, 100).net, 111); A.equal(C.worth([{id: 'a', t: 'cash'}], {a: 10}, 3, 2).net, 11);
+  A.deepEqual(C.splitRest(100, 'x', [{c: 'y', a: 30}, {c: 'z', a: 20}]), {rest: 50, err: ''}); for (const [c, p] of [['', [{c: 'y', a: 1}]], ['x', [{c: 'x', a: 1}]], ['x', [{c: 'y', a: 100}]], ['x', [{c: 'y', a: 0}]]]) A.ok(C.splitRest(100, c, p).err);
+  const bk = a => C.makeBackup({cfg: {assets: {g: a}}}, 'x'); A.equal(C.readBackup(bk({n: 'V', t: 'gold', q: 1.5, p: 5})).assets, 1); A.equal(C.readBackup(bk(null)).assets, 0); A.throws(() => C.readBackup(bk({p: 'x'}))); A.throws(() => C.readBackup(bk({p: 1, q: -1})));
+});
+test('bank: a split bill answers for its one row; labels come in by CSV', async () => {
+  const [t] = await csv('Ngày,Nội dung,Số tiền\n10/12/2026,SIEU THI,-500000\n10/12/2026,KHAC,-200000\n'), h = C.findCols(t), c = {...BC, txs: [{k: 'e', a: 300000, c: 'an', w: 'nh', d: '2026-12-10', h: 'b'}, {k: 'e', a: 200000, c: 'khac', w: 'nh', d: '2026-12-10', h: 'b'}]};
+  A.deepEqual(C.planBank(t, {...h, w: 'nh'}, c).rows.map(r => !!r.dup), [true, false]); A.equal(c.txs[0].a, 300000);
+  A.equal(C.planCsv('Ngày;Loại;Danh mục;Ví;Số tiền;Nhãn\n1/12/2026;Chi;Ăn uống;NH;5000;Đà Lạt', BC)[0].t.l, 'Đà Lạt');
 });

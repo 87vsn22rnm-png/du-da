@@ -22,3 +22,7 @@
 | 18 | Khoản đã ghi tay lệch quá 3 ngày so với sao kê, hoặc đã ghi vào ví khác, không được nhận ra là trùng. | Xem lại sau khi nhập, có thể hoàn tác cả lần nhập |
 | 19 | Vay nợ trong sao kê không tự gắn với người vay. | Chọn "Không nhập" cho khoản đó rồi ghi ở mục Vay nợ |
 | 20 | Đọc .xlsx cần iOS 16.4 hoặc Chrome 103 trở lên. | Dùng CSV trên máy cũ |
+| 21 | Mỗi khoản có một nhãn. Chuyển ví và vay nợ không gắn nhãn. | Ghi thêm vào ghi chú |
+| 22 | Các phần của hóa đơn đã tách sửa và xóa riêng từng phần. | Ngay sau khi tách thì Hoàn tác được cả hóa đơn |
+| 23 | Mua tài sản bằng tiền trong ví phải ghi thêm một khoản chi, nên tháng đó chi sẽ cao. Giá tài sản không tự cập nhật. | Gắn nhãn cho khoản mua để dễ lọc |
+| 24 | V2.2 trở về trước mở được sổ mới và giữ nguyên nhãn, tài sản, nhưng không hiện chúng, và tài sản ròng ở đó không gồm tài sản khác. Đổi ngày sang tháng khác bằng bản cũ sẽ mất nhãn. | Cập nhật app trên mọi máy |

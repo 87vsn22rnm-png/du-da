@@ -71,7 +71,7 @@ function health(docs, c) {
 /* ---------- backup files ---------- */
 const APP = 'so-thu-chi'; /* never change: older versions look for it */
 const makeBackup = (docs, ver, when = new Date()) => JSON.stringify({app: APP, name: 'Dư Dả', v: 2, schema: SCHEMA, ver, at: when.toISOString(), n: countTx(docs), docs});
-const SECT = ['wallets', 'cats', 'rec', 'debts', 'close'];
+const SECT = ['wallets', 'cats', 'rec', 'debts', 'close', 'assets'];
 /* Reads a file of any version. Throws an Error whose message can be shown; returns warnings for what is odd but harmless. */
 function readBackup(text) {
   const stop = m => { throw new Error(m); };
@@ -86,6 +86,7 @@ function readBackup(text) {
       for (const w of Object.values(d.wallets || {})) if (w && (typeof (w.o ?? 0) !== 'number' || !['cash', 'bank', 'app', 'credit', 'saving'].includes(w.t))) stop('Thông tin ví trong file không hợp lệ');
       for (const r of Object.values(d.rec || {})) if (r && (!okDate(r.next) || typeof r.a !== 'number')) stop('Khoản định kỳ trong file không hợp lệ');
       for (const x of Object.values(d.debts || {})) if (x && (typeof x.a !== 'number' || (x.dir !== 'lend' && x.dir !== 'borrow'))) stop('Khoản vay nợ trong file không hợp lệ');
+      for (const x of Object.values(d.assets || {})) if (x && (!(typeof x.p === 'number' && x.p >= 0) || !(x.q == null || (typeof x.q === 'number' && x.q >= 0)))) stop('Tài sản trong file không hợp lệ');
       if (d.bud != null && !isObj(d.bud) || d.set != null && !isObj(d.set)) stop('File sao lưu sai cấu trúc, chưa khôi phục gì');
       const st = d.set?.start; if (st != null && !(Number.isInteger(st) && st > 0 && st < 29)) stop('Cài đặt trong file không hợp lệ');
     } else { if (!isObj(d.tx || {})) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); for (const [k, t] of Object.entries(d.tx || {})) { if (!okKey(k) || !(t === null || isObj(t))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); if (t && !usable(t)) bad++; } }
@@ -93,7 +94,7 @@ function readBackup(text) {
   const n = countTx(o.docs), c = o.docs.cfg || {};
   if (typeof o.n === 'number' && o.n !== n) stop(`File thiếu dữ liệu: ghi là ${o.n} khoản nhưng chỉ có ${n}`);
   if (!n && !o.docs.cfg) stop('File sao lưu không có số liệu');
-  return {docs: o.docs, at: isNaN(Date.parse(o.at)) ? null : o.at, v: o.v || 1, n, bad, wallets: live(c.wallets), cats: live(c.cats), rec: live(c.rec), debts: live(c.debts)};
+  return {docs: o.docs, at: isNaN(Date.parse(o.at)) ? null : o.at, v: o.v || 1, n, bad, wallets: live(c.wallets), cats: live(c.cats), rec: live(c.rec), debts: live(c.debts), assets: live(c.assets)};
 }
 
 const advance = r => { const dd = r.dd || +r.next.slice(8); return r.f === 'w' ? addD(r.next, 7) : onDay(addM(r.next.slice(0, 7), r.f === 'y' ? 12 : 1), dd); };
@@ -107,11 +108,17 @@ function balances(wallets, txs, upto) {
   return b;
 }
 /* assets as the person sees them; hidden wallets (x) are left out everywhere */
-function worth(wallets, bal, lent, owed) {
+function worth(wallets, bal, lent, owed, other = 0) {
   const o = {wallets: 0, free: 0, saved: 0, card: 0};
   for (const w of wallets) { if (w.x) continue; const b = bal[w.id]; o.wallets += b; if (w.t === 'saving') o.saved += b; else if (w.t === 'credit') o.card += Math.max(0, -b); else o.free += b; }
-  return {...o, net: o.wallets + lent - owed};
+  return {...o, other, net: o.wallets + lent - owed + other};
 }
+/* gold, shares, a house: p is the price of one unit, or of the whole thing when there is no quantity q */
+const assetValue = x => Math.round((x.q == null ? 1 : x.q) * x.p);
+/* "2,5" and "2.5" are two and a half, "1.000" is a thousand; null when unclear */
+const readQty = s => { s = String(s).replace(/\s/g, ''); if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,4})?$/.test(s)) s = s.replace(/\./g, ''); else if (!/^\d{1,9}([.,]\d{1,4})?$/.test(s)) return null; const n = +s.replace(',', '.'); return n > 0 && n < 1e9 ? n : null; };
+/* A bill split over categories is several entries with one h. Checks the parts taken out of total a; c is where the rest goes. */
+const splitRest = (a, c, parts) => { const rest = a - parts.reduce((s, x) => s + x.a, 0), ids = [c, ...parts.map(x => x.c)]; return {rest, err: parts.some(x => !x.a) ? 'Nhập số tiền cho từng mục' : ids.some(x => !x) ? 'Chọn danh mục cho từng mục' : new Set(ids).size < ids.length ? 'Mỗi danh mục chỉ dùng một lần' : rest <= 0 ? 'Các mục tách ra phải nhỏ hơn tổng hóa đơn' : ''}; };
 const keepRate = s => s.i > 0 ? (s.i - s.e) / s.i : null;
 
 /* ---------- credit cards: a wallet with t "credit", lim limit, st statement day, pd payment day ---------- */
@@ -183,7 +190,7 @@ function readCsv(text) {
 const csvDate = s => { let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s), d; if (m) d = `${m[3]}-${p2(m[2])}-${p2(m[1])}`; else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) d = `${m[1]}-${p2(m[2])}-${p2(m[3])}`; return d && okDate(d) ? d : null; };
 /* 1.250.000 | 1,250,000 | 1250000 | 1.250.000,00 | 1250000.00, with or without đ. Anything unclear is refused. */
 const csvMoney = s => { s = s.replace(/[\s\u00a0]|đ|₫|vnd/gi, ''); let m; if (/^\d+$/.test(s)) m = s; else if (/^\d{1,3}(\.\d{3})+(,0{1,2})?$/.test(s)) m = s.split(',')[0].replace(/\./g, ''); else if (/^\d{1,3}(,\d{3})+(\.0{1,2})?$/.test(s)) m = s.split('.')[0].replace(/,/g, ''); else if (/^\d+[.,]0{1,2}$/.test(s)) m = s.split(/[.,]/)[0]; return m && okAmount(+m) ? +m : null; };
-const COLS = {d: ['ngay'], k: ['loai'], c: ['danh muc'], n: ['noi dung', 'ghi chu'], w: ['vi', 'tu vi'], to: ['vi nhan', 'sang vi'], a: ['so tien']};
+const COLS = {d: ['ngay'], k: ['loai'], c: ['danh muc'], n: ['noi dung', 'ghi chu'], w: ['vi', 'tu vi'], to: ['vi nhan', 'sang vi'], a: ['so tien'], l: ['nhan']};
 const TEMPLATE = '\uFEFF' + ['Ngày;Loại;Danh mục;Nội dung;Ví;Ví nhận;Số tiền', '01/12/2026;Chi;Ăn uống;Ăn trưa;Tiền mặt;;45000', '05/12/2026;Thu;Lương;Lương tháng 12;Ngân hàng;;15000000', '06/12/2026;Chuyển ví;;Rút tiền;Ngân hàng;Tiền mặt;2000000'].join('\r\n') + '\r\n';
 const twin = t => [t.d, t.k, t.a, t.w || '', t.to || ''].join('|');
 /* c: {cats, wallets, txs, today, alias}; gives rows {line, t, err, dup} and never touches the ledger */
@@ -194,7 +201,7 @@ function planCsv(text, c) {
   if (rows.length > 5001) throw new Error('File quá dài. Mỗi lần nhập tối đa 5.000 dòng');
   const seen = new Set(c.txs.map(twin)), find = (l, s) => { const m = l.filter(x => plain(x.n).trim() === plain(s).trim()); return m.length === 1 ? m[0] : m.length ? 'two' : null; };
   return rows.slice(1).map(({line, r}) => {
-    const g = k => col[k] < 0 ? '' : r[col[k]] || '', err = [], t = {k: {chi: 'e', thu: 'i', 'chuyen vi': 't', 'chuyen': 't'}[plain(g('k')).trim()], d: csvDate(g('d')), a: csvMoney(g('a')), n: g('n').slice(0, 80)};
+    const g = k => col[k] < 0 ? '' : r[col[k]] || '', err = [], t = {k: {chi: 'e', thu: 'i', 'chuyen vi': 't', 'chuyen': 't'}[plain(g('k')).trim()], d: csvDate(g('d')), a: csvMoney(g('a')), n: g('n').slice(0, 80), ...(g('l').trim() ? {l: g('l').trim().slice(0, 30)} : {})};
     if (!t.k) err.push(/vay|no/.test(plain(g('k'))) ? 'Vay nợ phải ghi trong app' : 'Loại phải là Thu, Chi hoặc Chuyển ví'); if (!t.d) err.push('Ngày sai, cần dạng 31/12/2026'); else if (t.d < '2000-01-01' || t.d > addD(c.today, 366)) err.push('Ngày quá xa'); if (!t.a) err.push('Số tiền sai');
     const w = find(c.wallets, g('w')); if (w?.id) t.w = w.id; else err.push(w ? `Có hai ví cùng tên "${g('w')}"` : g('w') ? `Không có ví "${g('w')}"` : 'Thiếu ví');
     if (t.k === 't') { const to = find(c.wallets, g('to')); if (to?.id) t.to = to.id; else err.push(g('to') ? `Không có ví nhận "${g('to')}"` : 'Thiếu ví nhận'); if (t.to && t.to === t.w) err.push('Hai ví giống nhau'); }
@@ -395,12 +402,13 @@ function planBank(table, m, c) {
   let chain = null; const b = rows.filter(r => !r.err && r.bal != null);
   if (b.length > 1 && b.length === rows.length) { let up = 0, down = 0; for (let i = 1; i < b.length; i++) { if (b[i].bal !== b[i - 1].bal + b[i].v) up++; if (b[i - 1].bal !== b[i].bal + b[i - 1].v) down++; } const asc = up === down ? b[0].d <= b[b.length - 1].d : up < down, z = asc ? b[b.length - 1] : b[0]; chain = {bad: Math.min(up, down), last: z.bal, day: z.d}; }
   /* one entry already in the ledger answers for one row: same wallet, same amount and direction, nearest day within three */
-  const have = []; for (const t of c.txs) { const v = t.k === 't' ? (t.to === m.w ? t.a : t.w === m.w ? -t.a : 0) : t.w === m.w ? (t.k === 'i' ? t.a : t.k === 'e' ? -t.a : t.a * t.o) : 0; if (v) have.push({v, d: t.d}); }
+  const have = [], bill = new Map(); for (const t of c.txs) { if (!t.h) { bill.set(t, t); continue; } const k = [t.h, t.k, t.w, t.d].join('|'), b = bill.get(k); if (b) b.a += t.a; else bill.set(k, {...t}); }
+  for (const t of bill.values()) { const v = t.k === 't' ? (t.to === m.w ? t.a : t.w === m.w ? -t.a : 0) : t.w === m.w ? (t.k === 'i' ? t.a : t.k === 'e' ? -t.a : t.a * t.o) : 0; if (v) have.push({v, d: t.d}); }
   const by = {}; for (const h of have) (by[h.v] ||= []).push(h);
   for (let gap = 0; gap <= 3; gap++) for (const r of rows) if (!r.err && !r.dup) { const h = (by[r.v] || []).find(h => !h.used && Math.abs(days(h.d, r.d)) === gap); if (h) { h.used = true; r.dup = true; } }
   for (const r of rows) r.old = !r.err && !!m.from && r.d < m.from;
   /* a first guess: what the same line was filed as before, a cash withdrawal, then the words in it */
-  const open = c.cats.filter(x => !x.x), past = {}; for (const t of c.txs) { const k = noteKey(t.n || ''); if (!k) continue; let v, s; if (t.k === 'e' || t.k === 'i') { if (!open.some(x => x.id === t.c)) continue; v = 'c:' + t.c; s = t.k; } else if (t.k === 't' && (t.w === m.w || t.to === m.w)) { v = 't:' + (t.w === m.w ? t.to : t.w); s = t.w === m.w ? 'e' : 'i'; } else continue; const o = past[s + k] ||= {}; o[v] = (o[v] || 0) + 1; }
+  const open = c.cats.filter(x => !x.x), past = {}; for (const t of c.txs) { const k = noteKey(t.n || ''); if (!k || t.h) continue; let v, s; if (t.k === 'e' || t.k === 'i') { if (!open.some(x => x.id === t.c)) continue; v = 'c:' + t.c; s = t.k; } else if (t.k === 't' && (t.w === m.w || t.to === m.w)) { v = 't:' + (t.w === m.w ? t.to : t.w); s = t.w === m.w ? 'e' : 'i'; } else continue; const o = past[s + k] ||= {}; o[v] = (o[v] || 0) + 1; }
   const cash = c.wallets.filter(w => w.t === 'cash' && !w.x && w.id !== m.w), memo = {};
   for (const r of rows) { const id = r.k + r.key; r.to = memo[id] ??= (r.key && Object.entries(past[id] || {}).sort((a, b) => b[1] - a[1])[0]?.[0]) || (r.k === 'e' && cash.length === 1 && /\b(atm|rut tien|withdrawal)\b/.test(r.key) ? 't:' + cash[0].id : '') || (() => { const q = readQuick(r.key, {cats: c.cats.filter(x => x.k === r.k), wallets: [], txs: [], today: c.today, k: r.k}); return q.c ? 'c:' + q.c : ''; })(); }
   return {rows, other, chain, unsigned: sums > 0 && !signs && !m.sg, us};
@@ -408,5 +416,5 @@ function planBank(table, m, c) {
 /* a balance may be zero or below */
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
-return {dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
