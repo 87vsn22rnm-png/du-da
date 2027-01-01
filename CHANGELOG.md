@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.11.1 (bản TEST, chờ duyệt)
+## 2.11.1 (1/1/2027)
 - Bỏ nút 000 cạnh các ô nhập tiền vì dễ đọc nhầm thành một phần của số tiền.
 
 ## 2.11.0 (bản TEST)
