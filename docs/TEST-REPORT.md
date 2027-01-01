@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử
 
+## 2.6.1
+30/30 test tính toán, 75/75 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Giả lập iPhone báo thiếu chiều cao: thanh điều hướng, bảng nhập chạm đáy | PASS |
+| Máy báo đúng chiều cao, mở bằng trình duyệt: khung không đổi | PASS |
+| iPhone thật | NOT TESTED |
+
 ## 2.6.0
 30/30 test tính toán, 74/74 test trên app.
 

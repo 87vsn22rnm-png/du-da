@@ -1,5 +1,9 @@
 # Các phiên bản
 
+## 2.6.1 (bản TEST, chờ duyệt)
+- Sửa khoảng trống lớn dưới thanh điều hướng khi mở app từ màn hình chính iPhone. Bảng nhập và thông báo cũng theo khung mới.
+- Trang Tổng quan gọn lại để thấy được nhiều hơn trên một màn hình.
+
 ## 2.6.0 (1/1/2027)
 - Bán tài sản khác: bán hết hoặc một phần, nhập giá bán thực tế, tiền vào ví đã chọn. App so với giá tham khảo và tính lãi, lỗ nếu có tiền đã mua.
 - Tiền bán không tính là khoản thu. Sửa hoặc xóa lần bán thì tài sản và số dư ví tự đúng lại.

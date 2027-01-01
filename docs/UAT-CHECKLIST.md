@@ -20,6 +20,9 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.6.1**
+- [ ] Mở app từ màn hình chính iPhone: thanh điều hướng nằm sát đáy, bấm được cả 5 nút. Mở bảng nhập, gõ ghi chú rồi đóng bàn phím: khung vẫn đúng.
+
 **Mới ở 2.6**
 - [ ] Tài sản ròng, chọn một tài sản, Bán: bán một phần với giá khác giá web. Số dư ví tăng đúng tiền thực nhận, số lượng còn lại đúng, Thu tháng này không đổi.
 - [ ] Xóa lần bán đó: tài sản và số dư ví về như cũ.
