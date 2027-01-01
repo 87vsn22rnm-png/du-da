@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.6.2 (bản TEST, chờ duyệt)
+## 2.6.2 (1/1/2027)
 - Sửa tiếp khoảng trống dưới thanh điều hướng trên iPhone: bản 2.6.1 chưa nhận ra lỗi vì máy báo chiều cao đúng nhưng dàn trang thiếu. Giờ app đo khung đã dàn.
 - Nút con mắt giờ chỉ che tổng tài sản ròng. Số dư ví, thu, chi và các số khác vẫn hiện.
 - Cuối trang Cài đặt trên iPhone có dòng số đo khung, để tìm lỗi khi cần.
