@@ -1,15 +1,15 @@
 # Các phiên bản
 
-## 2.4.0 (bản TEST, chờ duyệt)
+## 2.4.0 (1/1/2027)
 - Giá vàng tự cập nhật theo bảng giá mua vào của PNJ: nhẫn trơn 9999, miếng SJC, nữ trang 24K, 22K, 18K, 14K; đơn vị chỉ, lượng, phân, gram.
 - Giá nằm trong một file công khai cạnh app, do GitHub Actions lấy trong ngày. App không gửi số vàng hay thông tin nào trong sổ. Giá không tự ghi vào sổ.
 - Vàng đã nhập tay trước đây giữ nguyên giá, muốn tự cập nhật thì mở ra chọn "Giá theo".
 
-## 2.3.1 (bản TEST)
+## 2.3.1 (gộp vào 2.4.0)
 - Vay, cho vay: nút sửa dễ thấy hơn. Đổi được chiều cho vay thành đi vay, chuyển riêng một lần vay hay trả sang người khác.
 - Sửa: đổi tên người thì tên trong khoản tiền lãi đi kèm đổi theo.
 
-## 2.3.0 (bản TEST)
+## 2.3.0 (gộp vào 2.4.0)
 **Mới**
 - Gắn nhãn cho khoản thu, chi: gom các khoản của một chuyến đi hay một dịp, xem tổng và chi vào đâu, lọc mọi tháng, đổi tên, gộp.
 - Tách một hóa đơn vào nhiều danh mục. Nhập sao kê nhận ra hóa đơn đã tách là một dòng.
