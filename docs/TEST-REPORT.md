@@ -1,5 +1,8 @@
 # Báo cáo kiểm thử
 
+## 2.8.2
+33/33 test tính toán, 83/83 test trên app. Lỗi đơn vị tiền đè lên số chỉ thấy trên Safari, không tái hiện được bằng Chromium: bản sửa trên Safari thật là NOT TESTED.
+
 ## 2.8.1
 33/33 test tính toán, 83/83 test trên app.
 

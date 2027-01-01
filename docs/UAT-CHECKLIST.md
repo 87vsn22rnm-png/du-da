@@ -20,6 +20,9 @@ Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 - [ ] Chốt tháng, nhập số thực tế lệch 10.000, sửa một khoản trong tháng, thấy cảnh báo.
 - [ ] Tải file CSV mẫu, thêm vài dòng bằng Excel, nhập, rồi nhập lại lần hai: các dòng bị báo trùng.
 
+**Mới ở 2.8.2**
+- [ ] Trên iPhone, chọn THB, nhập 45 rồi 450: chữ THB luôn nằm sau số, không đè lên.
+
 **Mới ở 2.8.1**
 - [ ] Bấm dấu cộng: chưa có bàn phím số. Chạm vào số tiền thì bàn phím hiện, chạm danh mục thì ẩn.
 

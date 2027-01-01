@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef, useState} = htmPreact;
-const VER = '2.8.1', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.8.2', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -666,7 +666,7 @@ X.tx = ({f}) => {
   return html`<div class="shh"><button type="button" onClick=${pop}>Hủy</button>
     ${f.old && M ? html`<h2>${M.t}</h2>` : html`<${Seg} label="Loại" v=${f.k} on=${kind} opts=${[['e', 'Chi'], ['i', 'Thu'], ...(many || f.k === 't' ? [['t', 'Chuyển ví']] : []), ...(f.old ? [] : [['x', 'Vay nợ']])]} />`}
     ${f.old ? html`<button type="button" class="ib" aria-label="Xóa khoản này" onClick=${dropTx}><${Ic} n="r-trash" /></button>` : html`<span></span>`}</div>
-  <div class="amt" onClick=${e => !f.pad && !e.target.closest('.chips,.cur') && setF({pad: 1, err: f.err})}><button type="button" class=${'a0 ' + (f.pad ? 'on' : '')} aria-expanded=${!!f.pad} aria-label=${`Số tiền ${s} ${unit}. Mở bàn phím số`}><output class=${q ? '' : 'z'} style=${fit(s + ' ' + unit, 3, f.k === 't' ? 160 : 222)} aria-label="Số tiền">${s} <small>${unit}</small></output></button>
+  <div class="amt" onClick=${e => !f.pad && !e.target.closest('.chips,.cur') && setF({pad: 1, err: f.err})}><button type="button" class=${'a0 ' + (f.pad ? 'on' : '')} aria-expanded=${!!f.pad} aria-label=${`Số tiền ${s} ${unit}. Mở bàn phím số`}><output key=${s + unit} class=${q ? '' : 'z'} style=${fit(s + ' ' + unit, 3, f.k === 't' ? 160 : 222)} aria-label="Số tiền">${s} <small>${unit}</small></output></button>
     ${f.k !== 't' && (fixed ? '' : html`<label class="cur"><span>${f.cu || 'VND'}</span><${Ic} n="b-caret-down" /><select id="tx-cu" aria-label="Đơn vị tiền" value=${f.cu || ''} onChange=${e => setCu(e.target.value)}>${curs().map(([k, n]) => html`<option value=${k} selected=${k === (f.cu || '')}>${n}</option>`)}</select></label>`)}
     ${q && html`<button type="button" class="ib clr" aria-label="Xóa hết số" onClick=${() => press('C')}><${Ic} n="b-x" /></button>`}
     <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.cu ? f.ca && f.cr ? `Bằng ${vnd(f.a)}` : f.cr ? `Nhập số tiền ${f.cu}` : 'Chưa có tỷ giá' : f.a ? words(f.a) : f.many ? 'Thấy nhiều số tiền, bấm số cần ghi' : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({a: t.a, q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${brief(t.a)}</button>`)}</div>` : f.pad ? 'Bấm số bên dưới' : 'Chạm vào đây để nhập số tiền'}</div></div>

@@ -1,6 +1,9 @@
 # Các phiên bản
 
-## 2.8.1 (bản TEST, chờ duyệt)
+## 2.8.2 (bản TEST, chờ duyệt)
+- Sửa lỗi trên Safari: đơn vị tiền đè lên số tiền khi đang nhập.
+
+## 2.8.1 (chỉ có trên TEST, gộp vào 2.8.2)
 - Bàn phím số chỉ hiện khi chạm vào số tiền. Chạm chỗ khác thì bàn phím ẩn, nút Lưu nằm cuối màn hình.
 
 ## 2.8.0 (1/1/2027)
