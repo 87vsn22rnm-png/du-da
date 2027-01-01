@@ -60,6 +60,7 @@ main,.bd{scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
 .hero .w{position:relative}
 .bar{display:flex;align-items:center;min-height:44px;margin-right:-10px}
 .bar h1{flex:1;font-size:1rem;font-weight:600}
+.tt{margin-left:8px;padding:3px 8px;border-radius:99px;background:#ffd35c;color:#3a2a00;font-size:.72rem;font-weight:700;white-space:nowrap}
 .ib{width:46px;height:46px;display:grid;place-items:center;border-radius:50%;flex:none}
 .ib .ic{width:1.5rem;height:1.5rem}
 .hero .lab{margin-top:6px;font-size:1rem;color:var(--on2)}
