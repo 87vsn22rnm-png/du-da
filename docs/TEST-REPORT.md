@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## 2.9.0
+36/36 test tính toán, 86/86 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Chuyến đi: tự chọn ngoại tệ và nhãn, gõ nhanh, kết thúc, sửa tên, xóa, hoàn tác, sao lưu | PASS |
+| Tỷ giá theo ngày, đổi ngày, tỷ giá tự nhập được giữ | PASS |
+| GitHub ghi tỷ giá qua nhiều ngày liên tiếp | NOT TESTED |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.8.2
 33/33 test tính toán, 83/83 test trên app. Lỗi đơn vị tiền đè lên số chỉ thấy trên Safari, không tái hiện được bằng Chromium: bản sửa trên Safari thật là NOT TESTED.
 

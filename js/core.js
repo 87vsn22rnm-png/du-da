@@ -71,7 +71,7 @@ function health(docs, c) {
 /* ---------- backup files ---------- */
 const APP = 'so-thu-chi'; /* never change: older versions look for it */
 const makeBackup = (docs, ver, when = new Date()) => JSON.stringify({app: APP, name: 'Dư Dả', v: 2, schema: SCHEMA, ver, at: when.toISOString(), n: countTx(docs), docs});
-const SECT = ['wallets', 'cats', 'rec', 'debts', 'close', 'assets'];
+const SECT = ['wallets', 'cats', 'rec', 'debts', 'close', 'assets', 'trips'];
 /* Reads a file of any version. Throws an Error whose message can be shown; returns warnings for what is odd but harmless. */
 function readBackup(text) {
   const stop = m => { throw new Error(m); };
@@ -137,7 +137,7 @@ function netAt(c, upto) {
 /* the price known for a month: the last one up to it, else the first one after */
 const priceIn = (h, ym) => { const k = Object.keys(h).filter(m => h[m] > 0).sort(), b = k.filter(m => m <= ym).at(-1) || k[0]; return b ? h[b] : null; };
 /* {month: {code: price}} from a price file; anything odd is left out */
-const readHist = (o, good) => { const h = {}; if (isObj(o)) for (const m in o) if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m) && isObj(o[m])) h[m] = Object.fromEntries(Object.entries(o[m]).filter(([k, v]) => good(k, v))); return h; };
+const readHist = (o, good, day) => { const h = {}; if (isObj(o)) for (const m in o) if ((day ? okDate(m) : /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) && isObj(o[m])) h[m] = Object.fromEntries(Object.entries(o[m]).filter(([k, v]) => good(k, v))); return h; };
 /* the cost of q out of have, when all of it cost c */
 const costOf = (c, q, have) => !c ? null : q == null || q >= have ? c : Math.round(c * q / have);
 /* Gold prices from the file beside the app: dong for one chi, what the shop pays. Checked again here; throws when odd. */
@@ -154,7 +154,19 @@ const FX = {USD: 'Đô la Mỹ', EUR: 'Euro', JPY: 'Yên Nhật', GBP: 'Bảng A
 function readFx(o, now = Date.now()) {
   const at = Date.parse(o?.at), sell = {}; if (!isObj(o) || o.v !== 1 || !isObj(o.sell) || isNaN(at) || at > now + 864e5) throw new Error('bad rate file');
   for (const k in FX) if (Object.hasOwn(o.sell, k)) { const p = o.sell[k]; if (!(typeof p === 'number' && p > 0 && p < 2e5)) throw new Error('bad rate'); sell[k] = p; } if (!(sell.USD >= 1e4 && sell.USD <= 6e4)) throw new Error('no dollar rate');
-  return {at, sell, hist: readHist(o.hist, (k, v) => Object.hasOwn(FX, k) && typeof v === 'number' && v > 0 && v < 2e5)};
+  const good = (k, v) => Object.hasOwn(FX, k) && typeof v === 'number' && v > 0 && v < 2e5; return {at, sell, hist: readHist(o.hist, good), days: readHist(o.days, good, 1)};
+}
+/* the rate for one unit of cu on day d: {p, on: the day it is from} or {p, ym: the month it closed}. Banks quote nothing on some days, so the last quote of the week before counts. */
+function rateAt(r, cu, d, today) {
+  const now = r?.sell[cu], at = r && iso(new Date(r.at)), on = r && (at < today ? at : today); if (!now) return null; if (d >= on) return {p: now, on};
+  const l = Object.keys(r.days).filter(k => r.days[k][cu] && k < on).sort(), b = l.filter(k => k <= d).pop(); if (b && days(b, d) <= 7) return {p: r.days[b][cu], on: b};
+  const ym = d.slice(0, 7), m = r.hist[ym]?.[cu]; if (m && ym < on.slice(0, 7)) return {p: m, ym};
+  const a = l.find(k => k > d); return a ? {p: r.days[a][cu], on: a} : {p: now, on};
+}
+/* "cà phê 80" while a foreign currency is chosen: the number at the end, before words for the day or the wallet */
+function readPlain(text, cu) {
+  const m = new RegExp(`(^|\\s)(\\d{1,3}(?:[.,]\\d{3})+|\\d{1,7}(?:[.,]\\d{1,2})?)(?:\\s*${cu.toLowerCase()})?(?=\\s*$|\\s+(?:hom (?:nay|qua|kia)|bang|tu|qua)(?:\\s|$))`).exec(fold(text)); if (!m) return [];
+  const s = m[2], v = /^\d{1,3}([.,]\d{3})+$/.test(s) ? +s.replace(/[.,]/g, '') : +s.replace(',', '.'); return v > 0 ? [{i: m.index + m[1].length, j: m.index + m[0].length, v}] : [];
 }
 const fxPrice = (x, r) => r && x.m === 'vcb' && Object.hasOwn(r.sell, x.u || '') ? r.sell[x.u] : null;
 /* "2,5" and "2.5" are two and a half, "1.000" is a thousand; null when unclear */
@@ -299,7 +311,7 @@ function readAmounts(text) {
 }
 /* c: {cats, wallets, txs newest first, today, k: the kind chosen now}. Gives {a, many, k, c, w, d, n} with only what the text really says; n is the note without the amount and the day. */
 function readQuick(text, c) {
-  text = String(text || '').normalize('NFC'); const l = readAmounts(text), o = {many: l.length > 1}, cut = [];
+  text = String(text || '').normalize('NFC'); const l = c.cu ? readPlain(text, c.cu) : readAmounts(text), o = {many: l.length > 1}, cut = [];
   if (l.length === 1) { o.a = l[0].v; cut.push(l[0]); }
   const day = /(^|\s)(hom qua|hom kia|hom nay)(?=\s|$)/.exec(fold(text)); if (day) { o.d = addD(c.today, {'hom qua': -1, 'hom kia': -2, 'hom nay': 0}[day[2]]); cut.push({i: day.index + day[1].length, j: day.index + day[0].length}); }
   o.n = cut.sort((a, b) => b.i - a.i).reduce((s, x) => s.slice(0, x.i) + s.slice(x.j), text).replace(/\s+/g, ' ').replace(/^[\s,;:-]+|[\s,;:-]+$/g, '');
@@ -458,5 +470,5 @@ function planBank(table, m, c) {
 /* a balance may be zero or below */
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
-return {holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });

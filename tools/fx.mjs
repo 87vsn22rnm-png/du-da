@@ -15,12 +15,14 @@ export function parse(xml, now, old) {
   }
   if (!(out.sell.USD >= 1e4 && out.sell.USD <= 6e4) || !out.sell.EUR) throw new Error('No usable USD or EUR rate'); return out;
 }
-export const same = (a, b) => !!a && JSON.stringify([a.sell, a.buy, a.hist]) === JSON.stringify([b.sell, b.buy, b.hist]) && Date.parse(b.at) - Date.parse(a.at) < 6 * 36e5;
+export const same = (a, b) => !!a && JSON.stringify([a.sell, a.buy, a.hist, a.days]) === JSON.stringify([b.sell, b.buy, b.hist, b.days]) && Date.parse(b.at) - Date.parse(a.at) < 6 * 36e5;
 /* the last prices seen in each month, for the chart of past months; the current month is overwritten until it ends */
 export const withHist = (n, old) => { const ym = new Date(Date.parse(n.at) + 7 * 36e5).toISOString().slice(0, 7), h = {...old?.hist, [ym]: n.sell}; return {...n, hist: Object.fromEntries(Object.keys(h).sort().slice(-120).map(k => [k, h[k]]))}; };
+/* the last prices of each of the last 90 days in Vietnam, for entries written down later */
+export const withDays = (n, old) => { const d = new Date(Date.parse(n.at) + 7 * 36e5).toISOString().slice(0, 10), h = {...old?.days, [d]: n.sell}; return {...n, days: Object.fromEntries(Object.keys(h).sort().slice(-90).map(k => [k, h[k]]))}; };
 async function main(dirs) {
   const r = await fetch(SRC, {headers: {accept: 'application/xml,text/xml,*/*', 'user-agent': 'Mozilla/5.0 (compatible; exchange-rate-file)'}, signal: AbortSignal.timeout(20000)}); if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const x = await r.text(); console.log(x.slice(0, 4000));
-  for (const d of dirs) { const f = join(d, 'fx.json'); let old = null; try { old = JSON.parse(readFileSync(f, 'utf8')); } catch {} const n = withHist(parse(x, new Date(), old), old); if (same(old, n)) { console.log(f, 'unchanged'); continue; } mkdirSync(d, {recursive: true}); writeFileSync(f, JSON.stringify(n) + '\n'); console.log(f, n); }
+  for (const d of dirs) { const f = join(d, 'fx.json'); let old = null; try { old = JSON.parse(readFileSync(f, 'utf8')); } catch {} const n = withDays(withHist(parse(x, new Date(), old), old), old); if (same(old, n)) { console.log(f, 'unchanged'); continue; } mkdirSync(d, {recursive: true}); writeFileSync(f, JSON.stringify(n) + '\n'); console.log(f, n); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });

@@ -171,3 +171,15 @@ test('price files keep the last prices of each month', async () => {
   const g = await import('../tools/gold.mjs'), n = {v: 1, at: '2026-12-31T16:30:00.000Z', buy: {nhan: 12600000}}, a = g.withHist(n, null), b = g.withHist({...n, at: '2026-12-31T17:30:00.000Z', buy: {nhan: 12700000}}, a); A.deepEqual(b.hist, {'2026-12': {nhan: 12600000}, '2027-01': {nhan: 12700000}}); A.ok(!g.same(a, g.withHist({...n, at: '2026-12-31T17:30:00.000Z'}, a)));
   A.deepEqual(C.readGold({...b, hist: {...b.hist, x: 1, '2026-11': {nhan: 5, zz: 1}}}).hist, {...b.hist, '2026-11': {}}); A.deepEqual(C.readGold({...b, hist: 3}).hist, {});
 });
+test('rate of a day: that day, the last quote before it, the month it closed, or the nearest later one', () => {
+  const r = C.readFx({v: 1, at: '2026-12-15T02:00:00Z', sell: {USD: 26200, THB: 780}, hist: {'2026-08': {THB: 740}, '2026-12': {THB: 780}}, days: {'2026-12-01': {THB: 760}, '2026-12-11': {THB: 770, zz: 1}, '2026-12-15': {THB: 780}, '2026-13-01': {THB: 1}}}, Date.parse('2026-12-15T03:00:00Z')), f = d => { const x = C.rateAt(r, 'THB', d, '2026-12-15'); return [x.p, x.on || x.ym]; };
+  A.deepEqual(Object.keys(r.days), ['2026-12-01', '2026-12-11', '2026-12-15']); A.deepEqual(f('2026-12-15'), [780, '2026-12-15']); A.deepEqual(f('2026-12-20'), [780, '2026-12-15']); A.deepEqual(f('2026-12-11'), [770, '2026-12-11']); A.deepEqual(f('2026-12-13'), [770, '2026-12-11']); A.deepEqual(f('2026-12-10'), [770, '2026-12-11']); A.deepEqual(f('2026-12-08'), [760, '2026-12-01']); A.deepEqual(f('2026-08-20'), [740, '2026-08']); A.deepEqual(f('2026-07-20'), [760, '2026-12-01']);
+  A.equal(C.rateAt(r, 'EUR', '2026-12-15', '2026-12-15'), null); A.equal(C.rateAt(null, 'THB', '2026-12-15', '2026-12-15'), null); A.deepEqual(C.rateAt(C.readFx({v: 1, at: '2026-12-15T02:00:00Z', sell: {USD: 26200}}, Date.parse('2026-12-15T03:00:00Z')), 'USD', '2026-10-01', '2026-12-15').p, 26200);
+});
+test('rate file keeps ninety days', async () => {
+  const g = await import('../tools/fx.mjs'); let o = null; for (let i = 0; i < 95; i++) o = g.withDays({at: new Date(Date.UTC(2026, 8, 1 + i, 18)).toISOString(), sell: {USD: 26000 + i}}, o); const k = Object.keys(o.days); A.equal(k.length, 90); A.equal(k.at(-1), '2026-12-05'); A.equal(o.days[k.at(-1)].USD, 26094); A.ok(!g.same(o, g.withDays({at: o.at, sell: {USD: 1}}, o)));
+});
+test('quick note with a foreign currency: the number at the end', () => {
+  const q = s => { const r = C.readQuick(s, {cats: [], wallets: [], txs: [], today: '2026-12-15', k: 'e', cu: 'THB'}); return [r.a ?? null, r.n, r.d ?? null]; };
+  A.deepEqual(q('cà phê 80'), [80, 'cà phê', null]); A.deepEqual(q('đi BTS 47 THB'), [47, 'đi BTS', null]); A.deepEqual(q('ăn tối 1.250,5'), [null, 'ăn tối 1.250,5', null]); A.deepEqual(q('khách sạn 1.250'), [1250, 'khách sạn', null]); A.deepEqual(q('nước 12,5 hôm qua'), [12.5, 'nước', '2026-12-14']); A.deepEqual(q('xe 16 chỗ'), [null, 'xe 16 chỗ', null]); A.deepEqual(q('cà phê 35k'), [null, 'cà phê 35k', null]);
+});
