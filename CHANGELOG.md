@@ -1,6 +1,6 @@
 # Các phiên bản
 
-## 2.13.0 (bản TEST, chờ duyệt)
+## 2.13.0 (1/1/2027)
 - Chuyến đi chọn được một hũ để trừ. Mọi khoản chi của chuyến, kể cả khoản đã ghi, trừ vào hũ đó thay vì theo danh mục.
 
 ## 2.12.0 (1/1/2027)
