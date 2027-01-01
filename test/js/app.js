@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef} = htmPreact;
-const VER = '2.3.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.3.1', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -633,7 +633,7 @@ X.tx = ({f}) => {
     ${q && html`<button type="button" class="ib clr" aria-label="Xóa hết số" onClick=${() => press('C')}><${Ic} n="b-x" /></button>`}
     <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.a ? words(f.a) : f.many ? 'Thấy nhiều số tiền, bấm số cần ghi' : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({a: t.a, q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${brief(t.a)}</button>`)}</div>` : 'Bấm số bên dưới'}</div></div>
   <div class="bd">${f.k === 't' ? html`<div class="mv">${wc('w', 1, 0, 'Từ')}${wc('to', 1, 0, 'Sang')}<button type="button" class="swap" aria-label="Đổi chiều chuyển" onClick=${() => setF({w: f.to, to: f.w})}><${Ic} n="b-arrows-down-up" /></button></div><div class="det" style="grid-template-columns:1fr">${dc}</div>${note}`
-    : M ? html`${f.old ? html`<p style="font-weight:600;padding:2px 2px 10px">${title(f.old)}</p>` : html`<${LoanWho} f=${f} typing=${typing} />`}<div class="det">${wc('w', 0, 1)}${dc}</div>${!f.old && !M.pay && html`<${LoanDue} f=${f} />`}${note}`
+    : M ? html`${f.old ? html`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:6px"><p style="font-weight:600">${title(f.old)}</p>${debt(f.old.b) && html`<button type="button" class="lnk" style="flex:none" onClick=${() => canMove(f.old) ? push('move', {id: f.old.id, who: '', to: ''}) : (pop(), editDebt(debt(f.old.b)))}>Đổi người</button>`}</div>` : html`<${LoanWho} f=${f} typing=${typing} />`}<div class="det">${wc('w', 0, 1)}${dc}</div>${!f.old && !M.pay && html`<${LoanDue} f=${f} />`}${note}`
     : html`${f.old?.h && html`<${Bill} t=${f.old} />`}<div class="det">${wc('w')}${dc}</div>${note}<div class="det" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" class="chip" onClick=${() => push('lab', {v: f.l || ''})}><${Ic} n="r-tag" /><span>${f.l || 'Nhãn'}</span></button>${!f.old?.g && html`<button type="button" class="chip" onClick=${() => f.a && !badSum(f) ? push('split', {k: f.k, a: f.a, c: f.c, parts: f.parts?.length ? f.parts : [{c: '', a: 0}]}) : setF({err: 'Nhập tổng số tiền trước khi tách'})}><${Ic} n="r-receipt" /><span>${f.parts?.length ? `Đã tách ${f.parts.length + 1} mục` : 'Tách mục'}</span></button>`}</div><div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id, qc: ''})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
   ${!f.kb && html`<div class="pad field">${PAD.map(k => k === 'ok' ? html`<button type="button" class="ok" onClick=${saveTx}>Lưu</button>` : html`<button type="button" class=${OPS[k] && k !== '.' ? 'op' : k === '000' ? 'ooo' : ''} aria-label=${OPS[k]?.[1] || k} onClick=${() => press(k)}>${OPS[k]?.[0] ? html`<${Ic} n=${OPS[k][0]} />` : k === '.' ? ',' : k}</button>`)}</div>`}`;
 };
@@ -873,26 +873,61 @@ X.rec = ({f}) => {
     ${old && html`<${Tog} t="Tạm dừng" v=${f.off} on=${off => setF({off})} /><br /><button type="button" class="btn s" onClick=${() => { done([cfgOp({rec: {[old.id]: {next: advance(old)}}})], 'Đã bỏ qua lần này.', [['cfg', {rec: {[old.id]: {next: old.next}}}]]); }}>Bỏ qua lần này</button><br /><button type="button" class="btn s cout" onClick=${() => { done([cfgOp({rec: {[old.id]: null}})], 'Đã xóa khoản định kỳ.', [['cfg', {rec: {[old.id]: strip(old)}}]]); }}>Xóa khoản này</button>`}<//>`;
 };
 /* vay nợ: sửa tên, số tiền, ngày hẹn */
+/* The patches that give a debt's entries another name and, if flip, the other direction; interest recorded with them follows. */
+const redebt = (d, who, flip) => {
+  const ops = [], undo = [], lend = (d.dir === 'lend') !== !!flip, put = (t, p) => { const q = Object.fromEntries(Object.entries(p).filter(([k, v]) => (t[k] ?? null) !== v)); if (!Object.keys(q).length) return; ops.push([month(t.d), {tx: {[t.id]: q}}]); undo.push([month(t.d), {tx: {[t.id]: Object.fromEntries(Object.keys(q).map(k => [k, t[k] ?? null]))}}]); };
+  for (const t of D.paid[d.id] || []) {
+    put(t, {p: who, ...(t.p ? {} : {n: null}), ...(flip ? {o: -t.o} : {})});
+    for (const x of interestOf(t)) put(x, {...(x.n === `Lãi từ ${d.who}` || x.n === `Lãi trả ${d.who}` ? {n: lend ? `Lãi từ ${who}` : `Lãi trả ${who}`} : {}), ...(flip ? {k: lend ? 'i' : 'e', c: lend ? 'lai' : 'laivay'} : {})});
+  }
+  return {ops, undo};
+};
+const editDebt = d => push('debtE', {id: d.id, who: d.who, a: d.a, due: d.due || '', dir: d.dir});
+/* một lần vay hay trả bị ghi nhầm người: chuyển riêng lần đó */
+const canMove = t => { const d = debt(t.b); return d && (LM[modeOf(t)].pay || (D.paid[d.id] || []).filter(x => !LM[modeOf(x)].pay).length > 1); };
+X.move = ({f}) => {
+  const t = D.tx.find(t => t.id === f.id), d = t && debt(t.b); if (!d) return html`<${Sheet} t="Đổi người"><p>Khoản này đã đổi hoặc xóa.</p><//>`;
+  const M = LM[modeOf(t)], l = M.pay ? D.debts.filter(x => x.id !== d.id && x.dir === d.dir && x.left >= t.a) : [];
+  const save = () => {
+    const ops = [], undo = []; let to, who;
+    if (M.pay) { to = l.find(x => x.id === f.to); if (!to) return setF({err: 'Chọn người bên dưới'}); who = to.who; }
+    else {
+      who = f.who.trim(); if (!who) return setF({err: 'Ghi tên trước'}); if (plain(who) === plain(d.who).trim()) return setF({err: 'Tên này đang là người của khoản'});
+      const a = d.a - t.a; if (a < d.got) return setF({err: `Phần còn lại của ${d.who} đã trả ${vnd(d.got)}, nhiều hơn số vay. Chuyển lần trả trước.`});
+      to = sameDebt(d.dir, who); const id = to ? to.id : uid(); if (to) who = to.who;
+      ops.push(cfgOp({debts: {[d.id]: {a}, [id]: to ? {a: to.a + t.a} : {dir: d.dir, who, a: t.a, d: t.d, due: null, s: Date.now()}}})); undo.push(['cfg', {debts: {[d.id]: {a: d.a}, [id]: to ? {a: to.a} : null}}]); to = {id};
+    }
+    ops.push([month(t.d), {tx: {[t.id]: {b: to.id, p: who, ...(t.p ? {} : {n: null})}}}]); undo.push([month(t.d), {tx: {[t.id]: {b: t.b, p: t.p ?? null, n: t.n ?? null}}}]);
+    for (const x of interestOf(t)) if (x.n === `Lãi từ ${d.who}` || x.n === `Lãi trả ${d.who}`) { ops.push([month(x.d), {tx: {[x.id]: {n: x.n.replace(d.who, () => who)}}}]); undo.push([month(x.d), {tx: {[x.id]: {n: x.n}}}]); }
+    done(ops, `Đã chuyển ${vnd(t.a)} từ ${d.who} sang ${who}.`, undo, () => { S.sheets = S.sheets.slice(0, -2); paint(); });
+  };
+  return html`<${Sheet} t="Đổi người" left="Hủy" foot=${(!M.pay || l.length > 0) && html`<${Save} on=${save} />`}><p style="padding-bottom:14px">${M.t} ${vnd(t.a)} ngày ${dm(t.d)}, đang ghi cho <b>${d.who}</b>. Chỉ lần này được chuyển.</p>
+    ${M.pay ? l.length ? html`<div class="wrapc" role="radiogroup" aria-label="Chuyển sang ai">${l.map(x => html`<button type="button" role="radio" aria-checked=${f.to === x.id} class=${'chip ' + (f.to === x.id ? 'on' : '')} onClick=${() => setF({to: x.id})}><span>${x.who}, còn ${brief(x.left)}</span></button>`)}</div>` : html`<p class="dim">Không có ai khác còn nợ từ ${vnd(t.a)} trở lên. Ghi khoản vay của người đó trước, rồi quay lại đây.</p>`
+      : html`<${Text} id="m-n" label=${d.dir === 'lend' ? 'Ai vay' : 'Vay của ai'} v=${f.who} on=${who => setF({who})} max=${40} hint=${sameDebt(d.dir, f.who) && plain(f.who).trim() !== plain(d.who).trim() ? `Cộng vào nợ đang có, ${vnd(sameDebt(d.dir, f.who).left)}.` : ''} />`}<//>`;
+};
 X.debtE = ({f}) => {
   const d = debt(f.id), src = d ? (D.paid[d.id] || []).filter(t => !LM[modeOf(t)].pay) : []; if (!d) return html`<${Sheet} t="Khoản vay nợ"><p>Khoản này đã xóa.</p><//>`;
   const save = () => {
-    const who = f.who.trim(), t = src[0], na = t ? t.a + f.a - d.a : 0, undo = [['cfg', {debts: {[d.id]: {who: d.who, a: d.a, due: d.due || null}}}]];
+    const who = f.who.trim(), t = src[0], na = t ? t.a + f.a - d.a : 0, flip = f.dir !== d.dir, re = who === d.who && !flip ? {ops: [], undo: []} : redebt(d, who, flip), undo = [['cfg', {debts: {[d.id]: {who: d.who, a: d.a, due: d.due || null, dir: d.dir}}}], ...re.undo];
     if (!who) return setF({err: 'Ghi tên trước'}); if (!f.a) return setF({err: 'Nhập số tiền'}); if (f.a < d.got) return setF({err: `Đã trả ${vnd(d.got)} rồi, không ghi thấp hơn được`});
-    const ops = [['cfg', {debts: {[d.id]: {who, a: f.a, due: f.due || null}}}]];
+    const ops = [['cfg', {debts: {[d.id]: {who, a: f.a, due: f.due || null, dir: f.dir}}}], ...re.ops];
     if (na > 0 && na !== t.a) { ops.push([month(t.d), {tx: {[t.id]: {a: na}}}]); undo.push([month(t.d), {tx: {[t.id]: {a: t.a}}}]); }
     done(ops, 'Đã sửa.', undo);
   };
   return html`<${Sheet} t="Sửa khoản vay nợ" left="Hủy" foot=${html`<${Save} on=${save} />`}>
-    <${Text} id="d-n" label=${d.dir === 'lend' ? 'Ai vay' : 'Vay của ai'} v=${f.who} on=${who => setF({who})} max=${40} />
+    <${Seg} label="Chiều vay" v=${f.dir} on=${dir => setF({dir})} opts=${[['lend', 'Cho vay'], ['borrow', 'Đi vay']]} />
+    ${f.dir !== d.dir ? html`<p class="cwarn" style="padding:12px 0 2px;font-weight:600">${f.dir === 'lend' ? `Đổi thành ${f.who.trim() || d.who} nợ mình.` : `Đổi thành mình nợ ${f.who.trim() || d.who}.`}${(D.paid[d.id] || []).some(t => t.w) ? ' Các lần đã ghi đổi chiều theo, số dư ví được tính lại.' : ''}</p>` : ''}<br />
+    <${Text} id="d-n" label=${f.dir === 'lend' ? 'Ai vay' : 'Vay của ai'} v=${f.who} on=${who => setF({who})} max=${40} hint=${D.debts.some(x => x.id !== d.id && x.left && x.dir === f.dir && plain(x.who).trim() === plain(f.who).trim()) ? 'Đã có khoản khác cùng tên. Hai khoản vẫn để riêng.' : ''} />
     ${src.length > 1 ? html`<p class="hint" style="margin-bottom:14px">Khoản này gồm ${src.length} lần vay, tổng ${vnd(d.a)}. Muốn sửa số tiền thì mở từng lần trong danh sách.</p>` : html`<${Money} id="d-a" label="Số tiền vay" v=${f.a} on=${a => setF({a})} />`}
     <${DateF} id="d-u" label="Hẹn trả ngày" v=${f.due} on=${due => setF({due})} none="Không bắt buộc" /><//>`;
 };
 X.debt = ({f}) => {
   const d = debt(f.id); if (!d) return html`<${Sheet} t="Khoản vay nợ"><p>Khoản này đã xóa.</p><//>`;
   const lend = d.dir === 'lend', all = D.paid[d.id] || [], wipe = () => { const l = all.flatMap(t => [t, ...interestOf(t)]); done([cfgOp({debts: {[d.id]: null}}), ...l.map(delOp)], 'Đã xóa khoản vay nợ và các lần trả.', [['cfg', {debts: {[d.id]: strip(d)}}], ...l.map(putOp)]); };
-  return html`<${Sheet} t=${lend ? `${d.who} nợ mình` : `Mình nợ ${d.who}`} right="Sửa" onRight=${() => push('debtE', {id: d.id, who: d.who, a: d.a, due: d.due || ''})} foot=${d.left > 0 && html`<${Save} t=${lend ? 'Ghi tiền thu về' : 'Ghi tiền đã trả'} on=${() => payDebt(d)} />`}>
+  return html`<${Sheet} t=${lend ? `${d.who} nợ mình` : `Mình nợ ${d.who}`} right="Sửa" onRight=${() => editDebt(d)} foot=${d.left > 0 && html`<${Save} t=${lend ? 'Ghi tiền thu về' : 'Ghi tiền đã trả'} on=${() => payDebt(d)} />`}>
     <div class="zone"><span class="dim">${d.left ? 'Còn lại' : 'Đã trả xong'}</span><${Fig} n=${d.left} /><${Meter} v=${d.got} max=${d.a} /><span>Đã trả ${num(d.got)} trên ${vnd(d.a)}${d.left && d.due ? `. ${dueText(d.due)}` : ''}</span></div><br />
     ${all.length > 0 && html`<${Hd} t="Đã ghi" /><div>${all.map(t => html`<${Row} t=${t} day />`)}</div><br />`}
+    <button type="button" class="btn s" onClick=${() => editDebt(d)}><${Ic} n="r-pencil-simple" />Sửa người, số tiền, ngày hẹn</button><br />
     <button type="button" class="btn s" onClick=${() => openTx({k: 'x', m: lend ? 'lend' : 'borrow', who: d.who, w: loanW(d)})}><${Ic} n="b-plus" />${lend ? `Cho ${d.who} vay thêm` : `Vay thêm của ${d.who}`}</button><br />
     <button type="button" class="btn s cout" onClick=${wipe}>Xóa khoản này</button><//>`;
 };
