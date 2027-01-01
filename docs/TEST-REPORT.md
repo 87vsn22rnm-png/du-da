@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử
 
+## 2.11.0
+37/37 test tính toán, 90/90 test trên app.
+
+| Mục mới | Kết quả |
+|---|---|
+| Hũ có số tiền cần, hạn, tiền có sẵn; sửa tỷ lệ không làm mất | PASS |
+| Ví để dành của sổ cũ: đủ tiền, dùng và sửa được, sổ gốc không tự đổi | PASS |
+| Điện thoại thật | NOT TESTED |
+
 ## 2.10.0
 37/37 test tính toán, 89/89 test trên app.
 

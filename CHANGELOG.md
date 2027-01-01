@@ -1,6 +1,10 @@
 # Các phiên bản
 
-## 2.10.0 (bản TEST, chờ duyệt)
+## 2.11.0 (bản TEST, chờ duyệt)
+- Bỏ tab Để dành. Hũ thay phần này: mỗi hũ đặt được số tiền cần có, ngày muốn đủ và tiền có sẵn từ trước.
+- Ví để dành đã tạo ở bản cũ hiện như ví thường, số dư và giao dịch giữ nguyên, được tính vào tiền khả dụng.
+
+## 2.10.0 (bản TEST)
 - Chia hũ: tự đặt số hũ (tối đa 12) và tỷ lệ. Khoản thu tự chia vào các hũ, khoản chi tự trừ hũ của danh mục đó. Số dư ví không đổi.
 - Đổi tỷ lệ từ hôm nay hoặc từ đầu tháng, gộp hũ, chuyển giữa các hũ, chọn loại thu nhập được chia, ngừng và bật lại.
 - Mục "Vay / cho vay" trong Kế hoạch đổi tên thành "Vay nợ" cho đủ chỗ.

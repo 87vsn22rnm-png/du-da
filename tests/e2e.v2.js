@@ -4,9 +4,9 @@ const rich = () => { const d = seed(), w = d.cfg.wallets; w.the = {n: 'Thẻ A',
   d.cfg.debts = {a: {dir: 'lend', who: 'Nam', a: 500000, d: '2026-11-01', due: '2027-01-10', s: 1}, b: {dir: 'borrow', who: 'Hoa', a: 200000, d: '2026-11-01', due: '2026-12-25', s: 2}}; return d; };
 T('4.3', 'Tổng quan: tài sản ròng, khả dụng, để dành, nợ thẻ, tỷ lệ giữ lại', async p => {
   /* 1tr + 5tr + quỹ 2tr - thẻ 300k = 7,7tr; + phải thu 500k - phải trả 200k = 8tr */
-  A.equal(n(await p.textContent('.net .big')), 8000000); const io = (await p.locator('.io b').allTextContents()).map(n); A.deepEqual(io, [7700000, 6000000, 0, 0]);
+  A.equal(n(await p.textContent('.net .big')), 8000000); const io = (await p.locator('.io b').allTextContents()).map(n); A.deepEqual(io, [7700000, 8000000, 0, 0]);
   await add(p, 1000000, 'Lương', 'Thu'); await add(p, 250000, 'Ăn uống'); await add(p, 100000, null, 'Chuyển ví'); await home(p); A.match(await p.textContent('.hero'), /Giữ lại 75%/); A.equal(n(await p.textContent('.net .big')), 8750000);
-  await p.click('.net'); A.equal(await fact(p, 'Tiền để dành'), '2.000.000'); A.equal(await fact(p, 'Dư nợ thẻ tín dụng'), '−300.000');
+  await p.click('.net'); A.equal(await fact(p, 'Tiền khả dụng'), '8.750.000'); A.equal(await p.locator('text=để dành').count(), 0); A.equal(await fact(p, 'Dư nợ thẻ tín dụng'), '−300.000');
 }, {docs: rich});
 T('4.4', 'Nhận xét tính từ dữ liệu thật; sổ trống thì không có nhận xét', async p => {
   await home(p); const s = await p.textContent('main'); A.match(s, /Ăn uống đã dùng 85% hạn mức/); A.match(s, /Chi Ăn uống tăng 70% so với cùng kỳ tháng trước/);
@@ -23,8 +23,8 @@ T(21, 'Dịch vụ đăng ký: thêm, tháng/năm, tạm dừng', async p => {
   await p.click('.row:has-text("Netflix")'); await p.click('.tog:has-text("Tạm dừng")'); await p.click('.ft .btn'); A.match(await p.textContent('main'), /0 đang dùng, 1 tạm dừng/); await undo(p); A.match(await p.textContent('main'), /1 đang dùng/);
 });
 T(22, 'Dự báo 30/60/90 ngày', async p => {
-  await plan(p, 'Định kỳ'); await p.click('text=Dự báo dòng tiền'); /* 6tr - thẻ 300k - Hoa 200k + Nam 500k = 6tr; mỗi tháng -300k */
-  A.equal(n(await p.textContent('.sh .zone .n')), 6000000 - 300000); await p.click('.sh .seg button:has-text("60")'); A.equal(n(await p.textContent('.sh .zone .n')), 6000000 - 600000); await p.click('.sh .seg button:has-text("90")'); A.equal(n(await p.textContent('.sh .zone .n')), 6000000 - 900000); A.match(await p.textContent('.sh'), /không phải số dư được bảo đảm/);
+  await plan(p, 'Định kỳ'); await p.click('text=Dự báo dòng tiền'); /* 6tr - thẻ 300k - Hoa 200k + Nam 500k + quỹ cũ 2tr = 8tr; mỗi tháng -300k */
+  A.equal(n(await p.textContent('.sh .zone .n')), 8000000 - 300000); await p.click('.sh .seg button:has-text("60")'); A.equal(n(await p.textContent('.sh .zone .n')), 8000000 - 600000); await p.click('.sh .seg button:has-text("90")'); A.equal(n(await p.textContent('.sh .zone .n')), 8000000 - 900000); A.match(await p.textContent('.sh'), /không phải số dư được bảo đảm/);
 }, {docs: () => { const d = rich(); d.cfg.rec = {r1: {k: 'e', a: 300000, c: 'mang', w: 'nh', n: 'Internet', f: 'm', next: '2026-12-20', dd: 20, s: 1}, r2: {k: 'e', a: 1, c: 'mang', w: 'nh', n: 'Dừng', f: 'm', next: '2026-12-20', off: true, s: 2}}; return d; }});
 T(23, 'Chốt kỳ: chênh lệch, không sửa số dư, cảnh báo khi sổ đổi', async p => {
   await add(p, 50000, 'Ăn uống'); await p.click('.nb button:has-text("Báo cáo")'); await p.click('text=Chốt tháng 12/2026'); await p.fill('#k-tm', '940000'); A.match(await p.textContent('.sh'), /ít hơn sổ 10\.000/); await p.fill('#k-nh', '5000000'); A.match(await p.textContent('.sh'), /Khớp với sổ/); await p.click('.ft .btn');
@@ -52,7 +52,7 @@ for (const old of ['v1.0.0', 'v2.0.0', 'v2.1.0', 'v2.2.0']) T('28c' + old.slice(
   const {serve, ROOT} = require('./lib'), dir = path.join(TMP, 'live-' + old), sh = require('child_process').execSync; fs.mkdirSync(dir); sh(`git archive ${old} | tar x -C ${dir}`, {cwd: ROOT}); const s = await serve({'/app/': dir}), q = await c.newPage(); q.setDefaultTimeout(6000);
   await q.goto(s.url + '/app/'); await q.fill('#ob-tm', '1000000'); await q.click('text=Bắt đầu ghi sổ'); await q.evaluate(() => navigator.serviceWorker.ready); await add(q, 45000, 'Ăn uống'); const was = await q.evaluate(() => localStorage.getItem('sotc-may'));
   sh(`cp -r index.html sw.js manifest.webmanifest css js icons fonts ${dir}/`, {cwd: ROOT}); await q.reload(); await q.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.update()); await q.waitForTimeout(1200); const ver = () => q.evaluate(() => caches.keys().then(k => k.join())); if (await q.locator('text=Có phiên bản mới').count()) await Promise.all([q.waitForNavigation(), q.click('text=Cập nhật')]); for (let i = 0; i < 2 && await q.title() !== 'Dư Dả'; i++) { await q.reload(); await q.waitForTimeout(400); }
-  await q.waitForSelector('.net'); await q.waitForTimeout(300); A.match(await ver(), /2\.10\.0/); A.ok(await q.evaluate(() => !!Core.splitRest)); A.equal(await q.title(), 'Dư Dả'); A.equal(await q.evaluate(() => localStorage.getItem('sotc-may')), was); A.equal(await bal(q, 'Tiền mặt'), 955000); await q.waitForTimeout(500); s.stop(); await c.setOffline(true); await q.reload(); await q.waitForSelector('.net');
+  await q.waitForSelector('.net'); await q.waitForTimeout(300); A.match(await ver(), /2\.11\.0/); A.ok(await q.evaluate(() => !!Core.splitRest)); A.equal(await q.title(), 'Dư Dả'); A.equal(await q.evaluate(() => localStorage.getItem('sotc-may')), was); A.equal(await bal(q, 'Tiền mặt'), 955000); await q.waitForTimeout(500); s.stop(); await c.setOffline(true); await q.reload(); await q.waitForSelector('.net');
 });
 T('PERF', 'Sổ 10.000 giao dịch trong 5 năm: mở và lưu dưới 1,5 giây', async p => {
   await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('sotc-may')); for (let i = 0; i < 10000; i++) { const m = i % 60, ym = `${2022 + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}`; ((d['t' + ym] ||= {tx: {}}).tx)['x' + i] = {k: 'e', a: 1000 + i, c: 'an', w: 'tm', d: `${ym}-${String(1 + i % 28).padStart(2, '0')}`, n: 'Ăn trưa', s: i}; } localStorage.setItem('sotc-may', JSON.stringify(d)); });

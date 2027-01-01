@@ -65,10 +65,17 @@ T(11, 'Hạn mức: đặt, trừ dần, báo vượt, bỏ', async p => {
   await add(p, 30000, 'Ăn uống'); A.match(await toast(p), /còn 70\.000/); await add(p, 90000, 'Ăn uống'); A.match(await toast(p), /vượt hạn mức 20\.000/);
   await p.click('.cr:has-text("Ăn uống")'); await p.click('text=Bỏ hạn mức này'); A.equal((await docs(p)).cfg.bud.c.an, null);
 });
-T(12, 'Mục tiêu tiết kiệm: tạo, bỏ thêm, không tính là chi', async p => {
-  await plan(p, 'Để dành'); await p.click('text=Thêm mục tiêu'); await p.fill('#g-n', 'Mua xe'); await p.fill('#g-g', '10000000'); await p.click('.ft .btn'); await p.click('.btn:has-text("Bỏ thêm")'); await pad(p, 1000000); await save(p);
-  A.match(await p.textContent('.zone'), /1\.000\.000/); A.match(await p.textContent('.zone'), /10%/); A.deepEqual(await sums(p), [0, 0, 0]);
+T(12, 'Để dành bằng hũ: số tiền cần có, có sẵn, mỗi tháng cần bao nhiêu; không tính là chi, ví không đổi', async p => {
+  await plan(p, 'Hũ'); await p.click('.row:has-text("3 hũ")'); await p.click('.ft .btn'); await p.waitForSelector('.sh', {state: 'detached'}); A.equal(await p.locator('.field .seg button:has-text("Để dành")').count(), 0);
+  await p.click('.cr:has-text("Để dành")'); await p.click('.shh button:has-text("Sửa")'); await p.fill('#j-n', 'Mua xe'); await p.fill('#j-g', '10000000'); await p.fill('#j-e', '2027-06-15'); await p.fill('#j-o', '1000000'); await p.click('.ft .btn'); await p.waitForSelector('#j-n', {state: 'detached'});
+  A.match(await p.textContent('.sh .zone'), /1\.000\.000.*10% của 10\.000\.000.*Mỗi tháng cần 1\.500\.000.*15\/6/); await p.click('.shh button:has-text("Đóng")'); A.match(await p.textContent('.cr:has-text("Mua xe")'), /10% của/); await p.click('text=Sửa tỷ lệ'); await p.click('.ft .btn'); await p.waitForSelector('.sh', {state: 'detached'}); A.match(await p.textContent('.cr:has-text("Mua xe")'), /10% của/);
+  A.deepEqual(await sums(p), [0, 0, 0]); A.equal(await bal(p, 'Ngân hàng'), 5000000);
 });
+T('12b', 'Ví để dành của bản cũ: hiện như ví thường, đủ tiền, vẫn dùng và sửa được, sổ gốc không tự đổi', async p => {
+  const was = JSON.stringify(await docs(p)); A.equal(await bal(p, 'Quỹ xe'), 3000000); A.match(await p.textContent('.page'), /Tổng số dư ví8\.000\.000/); await openRow(p, 'Chuyển ví'); await p.click('.shh button'); A.equal(JSON.stringify(await docs(p)), was);
+  await p.click('.add'); await pad(p, 50000); await cat(p, 'Ăn uống'); await p.selectOption('#tx-w', 'q'); await save(p); await p.waitForSelector('.sh', {state: 'detached'}); A.equal(await bal(p, 'Quỹ xe'), 2950000); A.equal((await docs(p)).cfg.wallets.q.t, 'saving');
+  await p.locator('.row:has(b:text-is("Quỹ xe"))').last().click(); await p.fill('#w-n', 'Sổ tiết kiệm'); await p.click('.ft .btn'); A.equal(await bal(p, 'Sổ tiết kiệm'), 2950000);
+}, {docs: () => { const d = seed(); d.cfg.wallets.q = {n: 'Quỹ xe', t: 'saving', o: 2000000, goal: 50000000, due: '2027-12-31', s: 3}; d['t2026-12'] = {tx: {a: {k: 't', a: 1000000, w: 'nh', to: 'q', d: '2026-12-05', s: 1}}}; return d; }});
 T(13, 'Số dư các ví khớp tính tay sau 60 thao tác ngẫu nhiên', async p => {
   const d = seed(), b = {tm: 1000000, nh: 5000000}; let s = 7; const r = n => (s = s * 16807 % 2147483647) % n;
   for (let i = 0; i < 60; i++) { const w = r(2) ? 'tm' : 'nh', o = w === 'tm' ? 'nh' : 'tm', a = 1000 * (1 + r(900)), k = 'eit'[r(3)], m = r(2) ? '11' : '12'; ((d['t2026-' + m] ||= {tx: {}}).tx)['q' + i] = {k, a, w, d: `2026-${m}-0${1 + r(9)}`, s: i, ...(k === 't' ? {to: o} : {c: k === 'e' ? 'an' : 'luong'})}; b[w] += k === 'i' ? a : -a; if (k === 't') b[o] += a; }

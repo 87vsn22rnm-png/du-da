@@ -472,7 +472,7 @@ function planBank(table, m, c) {
 const bankSum = s => s.trim() === '' ? null : bankMoney(s);
 
 /* ---------- jars: how income is set aside. Nothing is stored per entry; balances always follow the ledger ----------
-   cfg.jars = {l: {jar: {n, i, c, s, to}}, v: {'YYYY-MM-DD': {jar: percent}}, c: {category: jar}, x: {income category: 1|0}, m: {move: {f, t, a, d, s}}, off}
+   cfg.jars = {l: {jar: {n, i, c, s, to, g: amount to reach, e: by when, o: what it held before}}, v: {'YYYY-MM-DD': {jar: percent}}, c: {category: jar}, x: {income category: 1|0}, m: {move: {f, t, a, d, s}}, off}
    v: the shares in force from that day on. to: the jar a removed one was merged into. */
 const jarPct = p => Math.round(Number(p) * 10);
 const splitPct = (a, parts) => { const l = parts.map(([id, p], i) => { const x = a * jarPct(p); return {id, i, a: Math.floor(x / 1000), r: x % 1000}; }); let rest = a - l.reduce((s, x) => s + x.a, 0); for (const x of [...l].sort((x, y) => y.r - x.r || x.i - y.i)) if (rest-- > 0) x.a++; return l.map(x => [x.id, x.a]); };
@@ -487,7 +487,7 @@ function jars(J, txs, now) {
   for (const c in J.c || {}) { const id = J.c[c] && end(J.c[c]); if (id) o[id].cats.push(c); }
   const jarOf = c => J.c?.[c] ? end(J.c[c]) : null;
   const split = t => { if (t.k !== 'i' || !jarTakes(J, t.c)) return []; const p = at(t.d), m = {}; if (!p) return []; for (const [id, a] of splitPct(t.a, p)) { const e = end(id); if (e) m[e] = (m[e] || 0) + a; } return Object.entries(m); };
-  let free = 0, mIn = 0;
+  let free = 0, mIn = 0; for (const j of all) if (okAmount(j.o)) o[end(j.id)].bal += j.o;
   for (const t of txs) {
     const m = now.inMonth(t.d); for (const [id, a] of split(t)) { o[id].bal += a; o[id].in += a; if (m) { o[id].mIn += a; mIn += a; } }
     if (t.k === 'e' && t.d >= ds[0]) { const id = jarOf(t.c); if (!id) { free += t.a; continue; } o[id].bal -= t.a; o[id].out += t.a; if (m) o[id].mOut += t.a; }
