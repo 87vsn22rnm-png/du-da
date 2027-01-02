@@ -1,5 +1,10 @@
 # Báo cáo kiểm thử
 
+## 2.14.5
+71/71 test tính toán (68 cũ, 3 mới), 207/207 test trên app (194 cũ, 13 mới). Ngẫu nhiên: 2 lượt, mỗi lượt 3.000 sổ vay nợ; 1.200 sổ ba thẻ trả lẫn nhau. Script độc lập vòng 5: 13/13, vòng 4: 10/10, vòng 3: 13/13. Bảng Expected, Actual: [V2.14.5-REPORT.md](V2.14.5-REPORT.md).
+
+iPhone thật, Safari, Android thật, Claude DB với máy chủ thật: NOT TESTED.
+
 ## 2.14.4
 68/68 test tính toán (63 cũ, 5 mới), 194/194 test trên app (176 cũ, 18 mới). Ngẫu nhiên: 2 lượt, mỗi lượt 3.000 sổ vay nợ, chuẩn ngoại tệ tính độc lập với app. Script độc lập vòng 4: 10/10, vòng 3: 13/13. Bảng Expected, Actual: [V2.14.4-REPORT.md](V2.14.4-REPORT.md).
 

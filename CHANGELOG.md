@@ -1,5 +1,15 @@
 # Các phiên bản
 
+## 2.14.5 (bản TEST, chờ đánh giá độc lập vòng 6 và duyệt)
+**Vay nợ**
+- Đổi ngày trả hoặc thu nợ tiền Việt: khoản lãi đi kèm đổi ngày theo, số tiền giữ nguyên. Hoàn tác cùng nhau.
+- Khoản chênh lệch tỷ giá và lãi do app tạo không đổi loại được. Form có nút ghi chuyển ví riêng.
+- Kiểm tra dữ liệu báo giao dịch còn liên kết sai với một lần trả nợ. App không tự sửa.
+
+**Dự báo**
+- Thẻ trả thẻ rồi ngân hàng trả thẻ nguồn: chỉ trừ một lần, dù qua mấy thẻ.
+- Một hóa đơn trả cho nhiều dịch vụ định kỳ: xác nhận được từng dịch vụ.
+
 ## 2.14.4 (bản TEST, chờ đánh giá độc lập vòng 5 và duyệt)
 **Vay nợ**
 - Đổi ngày một lần trả ngoại tệ: gốc và chênh lệch tỷ giá được tính lại theo ngày mới, giống hệt ghi thẳng vào ngày đó. Các lần trả sau cũng được tính lại. Hoàn tác được tất cả.

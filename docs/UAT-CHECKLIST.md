@@ -2,6 +2,13 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14.5** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.5.
+- [ ] Trả nợ tiền Việt nhiều hơn số nợ, rồi đổi ngày lần trả sang tháng khác: khoản lãi sang cùng ngày. Hoàn tác thì cả hai về ngày cũ.
+- [ ] Mở khoản "Chênh lệch tỷ giá": không có nút đổi loại, có lời giải thích và nút Ghi chuyển ví.
+- [ ] Trả thẻ này bằng thẻ khác sau hạn, rồi ghi ngân hàng trả thẻ kia: dự báo chỉ trừ một lần.
+- [ ] Một hóa đơn tách cho hai dịch vụ định kỳ: bấm "Là một" được cho cả hai.
+
 **Riêng V2.14.4** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.4.
 - [ ] Vay 100 USD hôm nay và 100 USD tuần sau với hai tỷ giá khác nhau. Ghi trả 100 USD tuần sau rồi sửa về hôm nay: có thêm khoản chênh lệch tỷ giá, nợ hôm nay về 0.

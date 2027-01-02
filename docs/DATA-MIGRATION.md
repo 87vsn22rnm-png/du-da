@@ -30,6 +30,13 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14.5
+Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2, không có trường mới.
+
+- Trường `g` chỉ có nghĩa là lãi hoặc chênh lệch tỷ giá khi giao dịch là thu hay chi đúng loại. Giao dịch khác mang `g` được giữ nguyên và báo trong Kiểm tra dữ liệu.
+- Khi xác nhận riêng một phần của hóa đơn tách, các phần còn lại được ghi `nr` (không phải kỳ này), trường đã có từ 2.14.1.
+- Hạ bản: 2.14.4 và 2.13 mở được sổ do 2.14.5 ghi, không đổi byte nào.
+
 ## V2.14.4
 Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2, không có trường mới.
 

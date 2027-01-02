@@ -59,5 +59,8 @@
 | 55 | Chi hằng ngày nhận ra khoản định kỳ ghi tay theo tên (trong khoảng nửa kỳ) hoặc đúng số tiền (lệch tối đa 3 ngày). Khoản thường ngày trùng đúng số tiền, ví, danh mục và gần ngày đó có thể bị bỏ ra, nhiều nhất một khoản mỗi kỳ. | Ghi khoản định kỳ bằng nút Ghi |
 | 56 | Sổ cũ có lần trả trước ngày vay được giữ nguyên, app chỉ báo ở Kiểm tra dữ liệu. | Sửa ngày lần trả |
 | 57 | Lần trả ngoại tệ bị lệch do đổi ngày ở bản trước 2.14.4: app chỉ nhận ra khi ngoại tệ đã trả hết. | Mở lần trả đó, đổi sang ngày khác rồi đổi lại |
-| 58 | Đổi ngày một lần trả nợ tiền Việt có lãi đi kèm: khoản lãi giữ ngày cũ. | Mở khoản lãi, sửa ngày |
+| 58 | Đã sửa ở 2.14.5: đổi ngày trả nợ tiền Việt thì khoản lãi đi kèm đổi ngày theo. | |
 | 59 | Trả thẻ muộn bằng thẻ khác: dự báo trừ tiền vào ngày hạn của thẻ được trả, không phải hạn của thẻ nguồn. Tổng không đổi. | Sửa ngày trả về trước hạn |
+| 60 | Đổi ví của một lần trả nợ tiền Việt: khoản lãi đi kèm giữ ví cũ. | Mở khoản lãi, đổi ví |
+| 61 | Khoản lãi tiền Việt đã lệch ngày từ bản trước 2.14.5 không tự sửa. | Mở khoản lãi, đặt cùng ngày với lần trả |
+| 62 | Khoản chuyển ví đã bị bản 2.14.4 biến thành chênh lệch tỷ giá: app báo trong Kiểm tra dữ liệu nhưng không khôi phục được ngày và ghi chú cũ. | Mở khoản đó, chọn lại Chuyển ví, sửa ngày và ghi chú |
