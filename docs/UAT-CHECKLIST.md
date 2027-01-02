@@ -2,6 +2,13 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.15.1** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.15.1.
+- [ ] Ngân hàng 3.000.000, An nợ 5.000.000 hẹn 5/1, chi ghi trước 3.050.000 ngày 10/1. Ghi trước An trả 5.100.000: vẫn gợi ý 0, thiếu 50.000.
+- [ ] Nợ 4.000.000 hạn 10/2, ngân hàng 3.000.000. Ghi trước lần trả đủ: vẫn báo thiếu 1.000.000.
+- [ ] Mua 93.000 bằng thẻ rồi trả thẻ ngay: số còn nên chi không giảm thêm.
+- [ ] Xem cách tính khi thiếu tiền: có câu "Dù không chi thêm, vẫn thiếu…".
+
 **Riêng V2.15.0** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.15.0.
 - [ ] Ngân hàng 3.000.000, khoản chi định kỳ 2.000.000 ngày mai, lương 10.000.000 ngày kia: gợi ý 333.000, tối đa 1.000.000.

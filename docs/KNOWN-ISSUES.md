@@ -68,4 +68,5 @@
 | 66 | Đổi ví của lần trả tiền Việt trước 2.14.7: lãi vẫn ở ví cũ. App không đoán nên coi đó là ví riêng. | Mở khoản lãi, bấm "Ghi cùng ví lần trả" |
 | 67 | Dư Dả hôm nay tính gộp mọi ví đang dùng. Một ví có thể thiếu dù tổng đủ. | Chuyển tiền giữa các ví trước ngày trả |
 | 68 | Dư Dả hôm nay không trừ khoản vay chưa hẹn ngày và thẻ chưa đặt ngày sao kê. | Đặt ngày cho khoản vay và thẻ |
-| 69 | Ví tiết kiệm được tính là tiền khả dụng. | Ẩn ví đó nếu không muốn tính |
+| 69 | Tiền trong hũ Tiết kiệm vẫn là tiền khả dụng và vẫn tính vào mức chi gợi ý. | Tự giữ lại phần của hũ khi xem gợi ý |
+| 70 | Khoản chi ghi trước xa hơn kỳ tính, thường là hơn 30 ngày, chưa được trừ khi gợi ý. | Xem trang Dự báo 60 hoặc 90 ngày |

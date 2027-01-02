@@ -1,5 +1,12 @@
 # Các phiên bản
 
+## 2.15.1 (bản TEST, chờ duyệt)
+- Dư Dả hôm nay không tính tiền người khác hẹn trả, kể cả lãi và khi thu vào thẻ.
+- Ghi trước lần trả đủ nợ hoặc thẻ không còn làm mất cảnh báo thiếu tiền.
+- Mua bằng thẻ rồi trả thẻ không làm giảm mức chi hai lần.
+- Chỉ có dư nợ thẻ thì vẫn hiện cảnh báo.
+- Khi thiếu tiền, Cách tính nói rõ thiếu bao nhiêu và ngày nào. Hũ Tiết kiệm được giải thích rõ.
+
 ## 2.15.0 (bản TEST, chờ duyệt)
 - Tổng quan có khu vực "Dư Dả hôm nay": gợi ý chi hôm nay, tiền khả dụng, khoản phải trả trước khi có tiền vào, số dự kiến cuối tháng.
 - Báo trước ngày và số tiền thiếu nếu không đủ trả khoản đến hạn.
