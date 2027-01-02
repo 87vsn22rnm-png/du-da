@@ -290,7 +290,7 @@ const paidBy = (t, cash, cards) => t.k !== 't' && t.k !== 'x' || !t.w ? {} : t.k
    skip: recurring items left out because their wallet is hidden, and cards with spending but no statement days. slips: money due before the payment entered for it.
    twins: entries that look like a recurring period without a link to it. Both are counted until the person says they are one. */
 function forecast(c) {
-  const end = addD(c.today, c.n), ev = [], add = (d, a, name, kind) => { if (a && d <= end) ev.push({d: d < c.today ? c.today : d, late: d < c.today, a, name, kind}); };
+  const end = addD(c.today, c.n), ev = [], add = (d, a, name, kind, t) => { if (a && d <= end) ev.push({d: d < c.today ? c.today : d, late: d < c.today, a, name, kind, ...(t ? {t} : {})}); };
   const cash = new Set(c.wallets.filter(spendable).map(w => w.id)), by = Object.fromEntries(c.wallets.map(w => [w.id, w])), later = c.txs.filter(t => t.d > c.today), skip = {hidden: 0, cards: []}, slips = [], twins = [], back = new Map();
   const bills = Object.fromEntries(c.cards.map(k => [k.id, {k, l: []}])), cards = new Set(Object.keys(bills)), dueDay = (k, d) => dueOf(k, stmtOf(k, d));
   const charge = (id, d, a, t) => { const b = bills[id]; if (!b || a <= 0) return; b.l.push({d, a, t, due: b.k.st && b.k.pd ? dueDay(b.k, d) : ''}); };
@@ -340,11 +340,39 @@ function forecast(c) {
   for (const b of all) {
     fall(b, x => x <= end); const k = b.k, rest = (k.debt || 0) - (k.bill || 0); if (!(k.st && k.pd) && (rest > 0 || b.l.some(m => !m.pay && m.d <= end && m.a > (back.get(m.t) || 0)))) skip.cards.push(k.n);
   }
-  for (const t of later) { const a = flow(t, id => cash.has(id)); add(t.d, a < 0 ? Math.min(0, a + (back.get(t) || 0)) : a, t.n || 'Khoản đã ghi trước', 'tx'); }
+  for (const t of later) { const a = flow(t, id => cash.has(id)); add(t.d, a < 0 ? Math.min(0, a + (back.get(t) || 0)) : a, t.n || 'Khoản đã ghi trước', 'tx', t); }
   ev.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : b.a - a.a);
   const line = [], daily = c.daily || 0; let v = c.start, j = 0, low = {d: c.today, v}, cin = 0, cout = 0;
   for (let i = 0; i <= c.n; i++) { const d = addD(c.today, i); if (i) v -= daily; for (; j < ev.length && ev[j].d === d; j++) { v += ev[j].a; ev[j].a > 0 ? cin += ev[j].a : cout -= ev[j].a; } line.push(v); if (v < low.v) low = {d, v}; }
   return {ev, line, end: v, low, cin, cout, day: daily * c.n, skip, slips: slips.sort((a, b) => a.due < b.due ? -1 : 1), twins};
+}
+/* Dư Dả hôm nay: how much can be spent today. It adds no rule of its own about what is owed or when: every payment and every income is the forecast's.
+   c: {today, txs, wallets, rec, debts [as the forecast takes them], cap: what the month's limit leaves from today on, null without one; capDays: the days it is for}
+   For each day i from today on, low(i) is what the spendable wallets hold after the payments of that day and before any money that comes in on it, as nobody knows which is first.
+   Money not here yet never counts on its own day, never when its day has passed without an entry, and never when it is someone paying me back.
+   level: the same amount each day, today included, that leaves no low(i) below 0: the least of low(i) / (i + 1). Today's everyday spending is put back first, on a card as well, so that level is the one of this morning; rest = level less that spending.
+   most: what could go out today at once, the least of low(i). end: looked ahead to: 30 days, the next income, and the last payment of a card or a debt within 62 days, whichever is latest. */
+function canSpend(c) {
+  const T = c.today, N = 62, on = new Set(c.wallets.filter(w => !w.x && w.t !== 'saving').map(w => w.id)), cash = new Set(c.wallets.filter(spendable).map(w => w.id)), has = linked(c.txs);
+  const mine = t => t.k === 'e' && t.d === T && !t.r && !t.g && !has(t) && on.has(t.w), sum = (l, f = x => x.a) => l.reduce((s, x) => s + f(x), 0), hers = new Set(c.debts.filter(d => d.dir === 'lend').map(d => d.id));
+  const look = txs => {
+    const now = txs.filter(t => t.d <= T), b = balances(c.wallets, now), start = sum([...cash], id => b[id]), cards = c.wallets.filter(w => w.t === 'credit' && !w.x).map(w => ({...w, ...card(w, now, T)}));
+    const f = forecast({today: T, n: N, start, txs, wallets: c.wallets, rec: c.rec, debts: c.debts, cards}), owedMe = e => e.kind === 'lend' || e.t?.k === 'x' && !e.t.v && hers.has(e.t.b), ok = e => e.a > 0 && !e.late && !owedMe(e), low = [], eve = []; let v = start;
+    for (let i = 0; i <= N; i++) { const l = f.ev.filter(e => e.d === addD(T, i)); v += sum(l.filter(e => e.a < 0)); low.push(v); v += sum(l.filter(ok)); eve.push(v); }
+    return {start, f, low, eve, ok, owedMe};
+  };
+  const a = look(c.txs), spent = c.txs.filter(mine), s0 = sum(spent), b = s0 ? look(c.txs.filter(t => !mine(t))) : a;
+  const next = a.f.ev.find(e => a.ok(e) && e.kind !== 'card' && e.d > T) || null, last = a.f.ev.filter(e => e.a < 0 && (e.kind === 'card' || e.kind === 'borrow')).at(-1), h = Math.max(30, next ? days(T, next.d) : 0, last ? days(T, last.d) : 0);
+  let k = 0, m = 0, r = 0; for (let i = 0; i <= h; i++) { if (b.low[i] / (i + 1) < b.low[k] / (k + 1)) k = i; if (a.low[i] < a.low[m]) m = i; } while (r <= h && a.low[r] >= 0) r++;
+  const thousand = v => Math.max(0, Math.floor(v / 1000) * 1000), level = thousand(b.low[k] / (k + 1)), most = Math.max(0, a.low[m]), by = addD(T, k), until = e => e.d <= by;
+  const cap = c.cap == null ? null : thousand((c.cap + s0) / c.capDays), day = cap == null ? level : Math.min(level, cap), rest = Math.max(0, Math.min(day - s0, most));
+  /* what is to be paid up to the next income, that day included, or within 30 days when none is known */
+  const to = next ? next.d : addD(T, 30), bills = a.f.ev.filter(e => e.a < 0 && e.d <= to), wait = a.f.ev.filter(e => e.a > 0 && e.d <= addD(T, h) && e.kind !== 'card' && (e.late || e.d === T || a.owedMe(e)));
+  return {free: a.start, rest, day, level, cap, most, spent: s0, next, end: addD(T, h), to, bills, due: sum(bills, e => -e.a), wait: wait.map(e => ({...e, owed: a.owedMe(e)})),
+    /* the sum behind level, for the day that holds it down: start + cin - cout = left, over `days` days */
+    why: {d: by, days: k + 1, start: b.start, cin: sum(b.f.ev.filter(e => b.ok(e) && e.d < by)), cout: sum(b.f.ev.filter(e => e.a < 0 && until(e)), e => -e.a), left: b.low[k]},
+    /* short: the first day without enough for what is due, and the most that is missing. tie: only because money comes in on that same day */
+    short: r <= h ? {d: addD(T, r), a: -a.low[r], most: -a.low[m], mostD: addD(T, m), tie: a.eve[r] >= 0} : null};
 }
 /* Everyday spending per day, from up to twelve full weeks ending yesterday, without the dearest and the cheapest week.
    Left out: what is linked to a recurring item or stands for one of its periods, as the forecast already has it. null until four full weeks are on record. */
@@ -687,5 +715,5 @@ function negSince(w, txs) {
   let b = w.o || 0, from = b < 0 ? '' : null; for (const d of Object.keys(day).sort()) { const was = b; b += day[d]; if (b >= 0) from = null; else if (was >= 0) from = d; } return from;
 }
 
-return {hasData, interest, fxCosts, periodsIn, principal, overpaid, cardDue, badWhy, settle, sides, totals, spendable, flow, ahead, negSince, jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {canSpend, hasData, interest, fxCosts, periodsIn, principal, overpaid, cardDue, badWhy, settle, sides, totals, spendable, flow, ahead, negSince, jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });

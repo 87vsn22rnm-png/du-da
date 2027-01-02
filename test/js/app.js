@@ -1,5 +1,5 @@
 const {html, render, useEffect, useLayoutEffect, useRef, useState} = htmPreact;
-const VER = '2.14.7', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.15.0', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -287,7 +287,7 @@ function derive() {
     /* dues: each statement with what is entered ahead for it, by the forecast's own rule */
     return {...k, plan, all, dues, rest: Math.max(0, (k.bill || k.debt) - all), soon: dues.reduce((s, x) => s + (x.d >= T ? x.a : 0), 0)};
   });
-  applySize();
+  D.can = null; applySize();
 }
 const cat = id => D.cats[id] || {n: 'Danh mục đã xóa', i: 'dots-three-outline', c: 5};
 const wal = id => D.wal.find(w => w.id === id);
@@ -586,6 +586,7 @@ function Home() {
   </div></section>
   <div class="w">
     ${L.bare && !S.demo && html`<section class="sec"><button type="button" class="zone ask" onClick=${() => push('bk')}><${Tile} i="warning-circle" c="1" /><span class="tx"><b>Chưa giữ được bản sổ trước khi cập nhật</b><span>Sổ vẫn nguyên. Sao lưu ra file trước khi ghi tiếp</span></span><${Ic} n="b-caret-right" /></button></section>`}
+    <${Today} />
     ${D.neg.length > 0 && html`<section class="sec"><div class="stack">${D.neg.map(w => html`<button type="button" key=${w.id} class="zone ask" onClick=${() => push('neg', {id: w.id})}><${Tile} i="warning-circle" c="1" /><span class="tx"><b>${w.n} đang âm ${vnd(-D.bal[w.id])}</b><span>Xem cách sửa cho khớp tiền thật</span></span><${Ic} n="b-caret-right" /></button>`)}</div></section>`}
     ${D.trip ? html`<section class="sec"><${TripRow} t=${D.trip} /></section>` : D.now.slice(0, 30).filter(t => t.cu && t.k === 'e' && t.d <= today() && days(t.d, today()) < 3).length > 1 && !D.trips.some(t => t.from <= today() && days(t.to, today()) < 4) && html`<section class="sec"><button type="button" class="zone ask" onClick=${() => newTrip()}><${Tile} i="airplane-tilt" c="4" /><span class="tx"><b>Đang đi xa?</b><span>Bật chuyến đi để khỏi chọn lại loại tiền và nhãn</span></span><${Ic} n="b-caret-right" /></button></section>`}
     <section class="sec"><${Left} />${D.jar && html`<div style="margin-top:12px"><${JarRow} /></div>`}</section>
@@ -601,6 +602,35 @@ function Home() {
     <section class="sec"><${Hd} t="Vay / cho vay" a="Xem chi tiết" on=${() => go('plan', {plan: 'debt'})} /><${Loans} on=${() => go('plan', {plan: 'debt'})} /></section>
   </div></div>`;
 }
+/* ---------- Dư Dả hôm nay ---------- */
+/* the one forecast of the app: Home and the page Dự báo both read this */
+const everyday = () => Core.dailySpend(D.tx, D.rec, D.wal, today()), outlook = (n, daily) => Core.forecast({today: today(), n, start: D.worth.free, daily, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: recN(), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))});
+const recN = () => D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), evName = e => ({lend: 'Thu nợ ', borrow: 'Trả nợ ', card: 'Trả thẻ '}[e.kind] || '') + e.name;
+/* what the month's limit still leaves, entries ahead taken off: the same figures as the row of the limit */
+const limit = () => { if (!D.bud.all) return null; const left = D.bud.all - total(listOf(cur())).e; return {left, free: left - total(planOf(cur())).e, n: days(today(), range(cur())[1]) + 1}; };
+function canToday() {
+  if (D.can) return D.can; const l = limit(), to = range(cur())[1], ds = everyday(), c = Core.canSpend({today: today(), txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: recN(), debts: D.debts, cap: l && l.free, capDays: l?.n});
+  /* the end of the month as the page Dự báo shows it for that day; dry: the first day without money when spending goes on as usual */
+  const o = outlook(Math.max(days(today(), to), days(today(), c.to)), ds ? ds.a : 0), i = ds ? o.line.findIndex(v => v < 0) : -1;
+  return D.can = {...c, ds, ym: to, left: o.line[days(today(), to)], dry: i > 0 && !c.short ? addD(today(), i) : '', none: !D.tx.length && !c.free && !D.rec.length && !D.debts.length};
+}
+const addIncome = () => push('rec', {k: 'i', a: 0, c: '', w: lastW('i'), n: '', f: 'm', next: today()});
+const shortText = s => s.tie ? `Ngày ${dm(s.d)} vừa có khoản phải trả vừa có tiền vào. Trả trước khi tiền về thì thiếu ${vnd(s.a)}.` : s.d === today() ? `Thiếu ${vnd(s.a)} để trả các khoản đến hạn hôm nay.` : `Thiếu ${vnd(s.a)} để trả các khoản đến hạn ngày ${dm(s.d)}.`;
+const Today = () => {
+  const c = canToday(), b = c.bills.length, back = c.wait.find(e => !e.owed && e.kind === 'rec'), x = c.bills[0], near = x && ({card: b > 1 ? 'thẻ ' : 'Thẻ ', borrow: b > 1 ? 'nợ ' : 'Nợ '}[x.kind] || '') + x.name;
+  if (c.none) return html`<section class="sec tdy"><div class="zone"><h2>Dư Dả hôm nay</h2><p>Nhập số tiền đang có trong ví, app sẽ gợi ý mỗi ngày nên chi bao nhiêu.</p><div class="two ab"><button type="button" class="btn s" onClick=${() => openWal(D.wal.find(w => Core.spendable(w)) || D.wal[0])}>Nhập số dư ví</button><button type="button" class="btn s" onClick=${addIncome}>Thêm lương</button></div></div></section>`;
+  return html`<section class="sec tdy"><div class="zone"><h2>Dư Dả hôm nay</h2>
+    <p class="dim">${c.spent ? 'Hôm nay còn nên chi' : 'Gợi ý chi hôm nay'}</p><${Fig} n=${c.rest} />
+    <p class="sub">${c.free < 0 ? 'Tiền khả dụng đang âm.' : c.short ? 'Nên giữ tiền cho khoản sắp đến hạn.' : c.spent && !c.rest ? `Đã chi ${vnd(c.spent)}, mức gợi ý là ${vnd(c.day)}.` : `${c.spent ? `Đã chi ${vnd(c.spent)}. ` : ''}Cần thì chi tối đa ${vnd(c.most)}.`}</p>
+    ${c.short && c.free >= 0 && html`<p class=${'al ' + (c.short.tie ? 'cwarn' : 'cout')} role="status"><${Ic} n="i-warning-circle" /><span>${shortText(c.short)}</span></p>`}
+    ${c.dry && html`<p class="al cwarn" role="status"><${Ic} n="i-warning-circle" /><span>Chi như thường ngày, khoảng ${vnd(c.ds.a)}, thì có thể hết tiền vào ngày ${dm(c.dry)}.</span></p>`}
+    ${back && html`<p class="al cwarn" role="status"><${Ic} n="i-warning-circle" /><span>${back.name} ${back.late ? 'đã quá ngày hẹn' : 'hẹn hôm nay'}, chưa ghi vào sổ. Tiền về thì bấm Ghi.</span></p>`}
+    <dl><div><dt>Tiền khả dụng</dt><dd class=${c.free < 0 ? 'cout' : ''}>${vnd(c.free)}</dd></div>
+      <div><dt>${c.next ? `Phải trả đến ngày ${dm(c.to)}` : 'Phải trả trong 30 ngày'}${b > 0 && html`<small>${b > 1 ? `${b} khoản, gần nhất là ` : ''}${near}, ${c.bills[0].late ? 'đã quá hạn' : c.bills[0].d === today() ? 'hôm nay' : dm(c.bills[0].d)}</small>`}</dt><dd>${vnd(c.due)}</dd></div>
+      <div><dt>Dự kiến còn ngày ${dm(c.ym)}</dt><dd class=${c.left < 0 ? 'cout' : ''}>${vnd(c.left)}</dd></div></dl>
+    ${!c.next && html`<button type="button" class="lnk" onClick=${addIncome}>Thêm lương để gợi ý sát hơn</button>`}
+    <button type="button" class="btn s" onClick=${() => push('can')}>Xem cách tính</button></div></section>`;
+};
 /* what is entered ahead for one statement of a card */
 const aheadC = ({left, by}) => !by.length ? '' : left ? `Đã ghi trước ${vnd(by.reduce((s, p) => s + p.a, 0))} ngày ${by.map(p => dm(p.d)).join(', ')}, số trên là phần còn thiếu` : `Đã ghi trước lần trả ngày ${by.map(p => dm(p.d)).join(', ')}`;
 /* everything with a due day within n days, late ones included */
@@ -623,7 +653,7 @@ const Ahead = () => { if (!D.later.length) return ''; const a = Core.ahead(D.wal
 const payRec = r => openTx({k: r.k, a: r.a, c: r.c, w: wal(r.w) ? r.w : lastW(r.k), n: r.n || '', d: r.next < today() ? r.next : '', rec: r.id, recDue: r.next});
 const Left = () => {
   if (!D.bud.all) return html`<button type="button" class="zone ask" onClick=${() => push('bud', {c: 'all', v: 0})}><${Tile} i="target" c="0" /><span class="tx"><b>Đặt hạn mức chi tháng</b><span>Để biết mỗi ngày còn được tiêu bao nhiêu</span></span><${Ic} n="b-caret-right" /></button>`;
-  const e = total(listOf(cur())).e, pl = total(planOf(cur())).e, left = D.bud.all - e, n = days(today(), range(cur())[1]) + 1;
+  const e = total(listOf(cur())).e, {left, free, n} = limit(), pl = left - free;
   return html`<button type="button" class="zone left" onClick=${() => go('plan', {plan: 'bud'})}><span class="lr"><span><span class="dim">${left >= 0 ? 'Còn được chi' : 'Đã vượt hạn mức'}</span><span class=${left < 0 ? 'cout' : ''}><${Fig} n=${Math.abs(left)} /></span></span>
     <span class="pd">${left >= 0 ? n > 1 ? html`<b>${vnd(Math.floor(Math.max(0, left - pl) / n / 1000) * 1000)}/ngày</b><span class="dim">${pl ? `đã trừ ${vnd(pl)} ghi trước` : `trong ${n} ngày tới`}</span>` : html`<span class="dim">Hôm nay là ngày cuối tháng</span>` : html`<b>${num(e)}</b><span class="dim">đã chi trên ${vnd(D.bud.all)}</span>`}</span></span><${Meter} v=${e} max=${D.bud.all} cls=${lvl(e, D.bud.all)} /></button>`;
 };
@@ -1092,10 +1122,22 @@ const NetLine = () => {
     ${b && d !== 0 && html`<p class="dim" style="font-size:.92rem;padding-top:8px">Thu trừ chi ${sgn(c.kept)}${rest ? `, giá tài sản và khoản khác ${sgn(rest)}` : ''}.</p>`}
     <p class="dim" style="font-size:.85rem;padding-top:6px">${D.assets.length ? 'Tháng chưa có giá tài sản thì dùng giá gần nhất. ' : ''}Tài sản có từ trước và số dư ban đầu được tính từ lúc bắt đầu.</p></div>`;
 };
+/* how the figure of Dư Dả hôm nay came about */
+X.can = () => {
+  const c = canToday(), w = c.why, st = (t, v, k = '') => html`<div class="row"><span class="tx"><b>${t}</b></span><span class=${'am ' + k}>${v}</span></div>`, owe = c.wait.filter(e => e.owed), late = c.wait.filter(e => !e.owed && e.late), sum = l => l.reduce((s, e) => s + e.a, 0);
+  return html`<${Sheet} t="Cách tính"><div class="zone"><span class="dim">${c.spent ? 'Hôm nay còn nên chi' : 'Gợi ý chi hôm nay'}</span><${Fig} n=${c.rest} /><span>Ước tính từ những gì đã nhập, không phải số được bảo đảm.</span></div>
+    ${c.short && html`<p class=${c.short.tie ? 'cwarn' : 'cout'} style="padding-top:12px;font-weight:600">${shortText(c.short)}${c.short.most > c.short.a ? ` Đến ngày ${dm(c.short.mostD)} thiếu tổng cộng ${vnd(c.short.most)}.` : ''}</p>`}
+    <${Hd} t="Từng bước" /><div>${st(c.spent ? 'Tiền khả dụng trước khi chi hôm nay' : 'Tiền khả dụng hôm nay', vnd(w.start))}${w.cin > 0 && st(`Tiền vào trước ngày ${dm(w.d)}`, '+' + vnd(w.cin), 'cin')}${w.cout > 0 && st(`Phải trả đến hết ngày ${dm(w.d)}`, '−' + vnd(w.cout))}${st(`Còn để chi đến ngày ${dm(w.d)}`, vnd(w.left), w.left < 0 ? 'cout' : '')}${st(`Chia đều ${w.days} ngày, làm tròn xuống`, vnd(c.level))}${c.cap != null && st('Mức theo hạn mức tháng', vnd(c.cap))}${c.cap != null && st('Lấy số nhỏ hơn', vnd(c.day))}${c.spent > 0 && st('Đã chi hôm nay', '−' + vnd(c.spent))}${st('Còn nên chi hôm nay', vnd(c.rest))}</div>
+    <p class="dim" style="font-size:.92rem;padding-top:10px">App xét từng ngày đến ${dm(c.end)} và lấy ngày căng nhất, là ngày ${dm(w.d)}. Giữ mức này thì không ngày nào thiếu tiền trả. Chi một lần tối đa ${vnd(c.most)} thì vẫn đủ trả các khoản đã biết, nhưng những ngày sau còn ít tiền để chi.</p>
+    <${Hd} t=${c.next ? `Phải trả đến ngày ${dm(c.to)}` : 'Phải trả trong 30 ngày'} a="Dự báo" on=${() => push('fore', {n: 30})} />${c.bills.length ? html`<div>${c.bills.map(e => html`<div class="row"><span class="tx"><b>${evName(e)}</b><span>${dm(e.d)}${e.late ? ', đã quá hạn' : ''}</span></span><span class="am">${'−' + nf(-e.a)}</span></div>`)}</div>` : html`<div class="empty"><b>Chưa có khoản nào</b>Thêm tiền nhà, điện nước ở trang Kế hoạch để gợi ý sát hơn.</div>`}
+    ${c.next && html`<p class="dim" style="font-size:.92rem;padding-top:8px">Tiền vào gần nhất: ${c.next.name}, ${vnd(c.next.a)} ngày ${dm(c.next.d)}. Chỉ tính từ sau ngày đó.</p>`}
+    ${late.length > 0 && html`<p class="cwarn" style="padding-top:8px;font-weight:600">Chưa tính ${vnd(sum(late))} đã quá ngày hẹn mà chưa ghi vào sổ.</p>`}
+    ${owe.length > 0 && html`<p class="dim" style="font-size:.92rem;padding-top:8px">Chưa tính ${vnd(sum(owe))} người khác hẹn trả. Khi thu được thì mới tính.</p>`}
+    <details class="dim" style="font-size:.92rem;padding-top:8px"><summary style="min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600">Khoản nào được tính<${Ic} n="b-caret-down" /></summary><ul style="padding-left:18px;line-height:1.5"><li>Tiền khả dụng là tiền mặt, ngân hàng, ví điện tử đang dùng. Không gồm ví ẩn, hạn mức thẻ, vàng và tài sản khác. Tài khoản tiết kiệm không muốn tính thì ẩn ví đó.</li><li>Phải trả gồm khoản định kỳ, khoản chi ghi trước, thẻ và khoản vay đến hạn. Khoản đã ghi vào sổ không trừ lần nữa.</li><li>Mua bằng thẻ hôm nay cũng tính là đã chi hôm nay, và trừ tiền vào ngày trả thẻ.</li><li>Khoản định kỳ và lãi đã ghi hôm nay không tính vào phần đã chi, vì đã để dành trước.</li><li>Hũ chỉ là cách chia tiền, không trừ thêm.</li><li>Số dự kiến còn ngày ${dm(c.ym)} lấy từ trang Dự báo${c.ds ? `, có trừ chi hằng ngày khoảng ${vnd(c.ds.a)}` : ', chưa gồm chi hằng ngày vì chưa đủ 4 tuần ghi sổ'}, và có tính tiền người khác hẹn trả.</li></ul></details><//>`;
+};
 /* dự báo dòng tiền */
 X.fore = ({f}) => {
-  const n = f.n || 30, start = D.worth.free;
-  const ds = Core.dailySpend(D.tx, D.rec, D.wal, today()), inc = ds && f.ds !== 0, c = Core.forecast({today: today(), n, start, daily: inc ? ds.a : 0, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))}), lost = D.debts.filter(d => (d.own || d.left) && (!d.due || d.loose)).length;
+  const n = f.n || 30, start = D.worth.free, ds = everyday(), inc = ds && f.ds !== 0, c = outlook(n, inc ? ds.a : 0), lost = D.debts.filter(d => (d.own || d.left) && (!d.due || d.loose)).length;
   return html`<${Sheet} t="Dự báo"><${Seg} label="Số ngày" v=${n} on=${n => setF({n, day: undefined})} opts=${[[30, '30 ngày'], [60, '60 ngày'], [90, '90 ngày']]} />
     <div class="zone" style="margin-top:14px"><span class="dim">Tiền khả dụng dự kiến ngày ${dm(addD(today(), n))}</span><span class=${c.end < 0 ? 'cout' : ''}><${Fig} n=${c.end} /></span><span>Hiện có ${vnd(start)}, dự kiến vào ${vnd(c.cin)}, ra ${vnd(c.cout)}${inc ? `, chi hằng ngày ${vnd(c.day)}` : ''}</span></div>
     ${ds && html`<${Tog} t=${`Tính chi hằng ngày, khoảng ${vnd(ds.a)}`} v=${inc} on=${v => setF({ds: v ? 1 : 0})} />`}
