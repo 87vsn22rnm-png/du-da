@@ -51,12 +51,15 @@ const live = m => Object.values(m || {}).filter(Boolean).length;
 
 /* What needs a person's eye. Nothing here changes data. c: {cats, wallets, debts, today} */
 const badWhy = t => !isObj(t) || !okDate(t.d) ? 'Ngày không hợp lệ, chưa được tính vào sổ' : !okAmount(t.a) ? 'Số tiền không phải số nguyên dương, chưa được tính vào sổ' : !okFx(t) ? 'Số tiền ngoại tệ hoặc tỷ giá không hợp lệ, chưa được tính vào sổ' : 'Loại giao dịch không hợp lệ, chưa được tính vào sổ';
+/* whether x is the interest or the difference in the rate that goes with repayment p. A link alone is not enough: the entry may have become something else since */
+const interest = (x, p) => x.g === p.id && (x.k === 'e' || x.k === 'i') && !x.to && (!!p.cu || x.k === (p.o > 0 ? 'i' : 'e'));
 function health(docs, c) {
-  const list = [], seen = new Map(), loans = {}; let n = 0;
+  const list = [], seen = new Map(), loans = {}, pays = new Map(), tied = []; let n = 0;
   const add = (kind, text, t, id, doc) => list.push({kind, text, id, doc, t});
   eachTx(docs, (t, id, doc) => {
     n++;
     if (!usable(t)) return add('bad', badWhy(t), t, id, doc);
+    if (t.k === 'x') pays.set(id, {...t, id}); if (t.g) tied.push({t, id, doc});
     if (t.k === 'x' && !t.v && c.debts[t.b]) (loans[t.b] ||= []).push({...t, id, doc});
     if (month(t.d) !== doc) add('bad', 'Nằm sai tháng trong bộ nhớ', t, id, doc);
     if ((t.k === 'e' || t.k === 'i') && !t.c) add('cat', 'Chưa có danh mục', t, id, doc);
@@ -70,6 +73,8 @@ function health(docs, c) {
     if (seen.has(key)) add('dup', 'Giống hệt một khoản khác trong ngày', t, id, doc); else seen.set(key, id);
     if (t.r) { const r = 'r|' + t.r; if (seen.has(r)) add('dup', 'Khoản định kỳ ghi hai lần cho một kỳ', t, id, doc); else seen.set(r, id); }
   });
+  /* linked to a repayment but not what the app writes with one: older versions let its kind be changed, and could then write over it */
+  for (const {t, id, doc} of tied) if (pays.has(t.g) && !interest(t, pays.get(t.g))) add('link', t.k === 't' ? 'Chuyển ví còn nối với một lần trả nợ. Mở ra và lưu để tách hẳn' : t.to ? 'Từng là chuyển ví, bản cũ đã đổi thành thu chi. Mở ra chọn lại loại cho đúng' : 'Nối với một lần trả nợ nhưng khác loại. Mở ra kiểm tra rồi lưu để tách', t, id, doc);
   /* repaid before it was lent: older versions let that through */
   for (const b in loans) { const d = {...c.debts[b], id: b}, p = principal(d, loans[b]), day = p.days.find(x => p.raw(x) < -.004), t = day && loans[b].find(t => t.d === day && t.o === (d.dir === 'lend' ? 1 : -1)); if (t) add('debt', 'Trả nhiều hơn số đã vay tính đến ngày này', t, t.id, t.doc); }
   return {n, list};
@@ -261,6 +266,7 @@ function settle(today, end, owed, moves, extra = 0) {
   }
   return {pays, slips, back, extra, open};
 }
+const byList = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
 /* what is owed on a card today, each statement on its own due day */
 function cardOwed(k, today) {
   const late = k.late || 0, rest = (k.debt || 0) - (k.bill || 0), l = late ? [...(k.lates || [{d: k.lateDue, a: late}])] : [];
@@ -283,7 +289,7 @@ const paidBy = (t, cash, cards) => t.k !== 't' && t.k !== 'x' || !t.w ? {} : t.k
 function forecast(c) {
   const end = addD(c.today, c.n), ev = [], add = (d, a, name, kind) => { if (a && d <= end) ev.push({d: d < c.today ? c.today : d, late: d < c.today, a, name, kind}); };
   const cash = new Set(c.wallets.filter(spendable).map(w => w.id)), by = Object.fromEntries(c.wallets.map(w => [w.id, w])), later = c.txs.filter(t => t.d > c.today), skip = {hidden: 0, cards: []}, slips = [], twins = [], back = new Map();
-  const bills = Object.fromEntries(c.cards.map(k => [k.id, {k, l: [], owed: []}])), cards = new Set(Object.keys(bills)), dueDay = (k, d) => dueOf(k, stmtOf(k, d));
+  const bills = Object.fromEntries(c.cards.map(k => [k.id, {k, l: []}])), cards = new Set(Object.keys(bills)), dueDay = (k, d) => dueOf(k, stmtOf(k, d));
   const charge = (id, d, a, t) => { const b = bills[id]; if (!b || a <= 0) return; b.l.push({d, a, t, due: b.k.st && b.k.pd ? dueDay(b.k, d) : ''}); };
   const keep = (r, name, kind, id) => { for (const [t, v] of r.back) back.set(t, (back.get(t) || 0) + v); for (const x of r.slips) slips.push({...x, name, kind, id}); };
   for (const d of c.debts) {
@@ -301,26 +307,35 @@ function forecast(c) {
   }
   for (const t of later) for (const id in bills) { const v = flow(t, w => w === id); if (v < 0) charge(id, t.d, -v, t); else if (v > 0) bills[id].l.push({d: t.d, a: v, pay: 1, ...paidBy(t, cash, cards), t}); }
   /* only an entry that carries the recurring item and its period is that period; the same day, amount, category and wallet is no more than a likeness */
-  const done = new Set(c.txs.map(t => t.r).filter(Boolean)), loose = unlinked(c.txs), used = new Set();
+  const done = new Set(c.txs.map(t => t.r).filter(Boolean)), has = linked(c.txs), loose = [...unlinked(c.txs, has), ...c.txs.filter(has).map(t => ({l: [t], a: t.a, d: t.d, w: t.w, k: t.k, of: t}))], used = new Set();
   for (const r of c.rec) if (!r.off) {
     const w = by[r.w], onCard = w && w.t === 'credit' && !w.x; if (w && !onCard && !cash.has(w.id)) { skip.hidden++; continue; } if (onCard && !bills[w.id]) continue;
     for (let x = r, i = 0; x.next <= end && i < 400; x = {...x, next: advance(x)}, i++) {
       const key = `${r.id}:${x.next}`; if (done.has(key)) continue;
-      const b = loose.find(b => b.d === x.next && b.k === r.k && b.a === r.a && b.w === r.w && b.l.some(t => t.c === r.c) && !b.l.some(t => used.has(t) || (t.nr || '').split(' ').includes(key))), t = b && b.l.find(t => t.c === r.c); if (t) { for (const t of b.l) used.add(t); twins.push({key, rec: r.id, t: t.id, d: x.next, a: r.a, k: r.k, name: r.n, note: t.n}); }
+      const b = loose.find(b => b.d === x.next && b.k === r.k && b.a === r.a && b.w === r.w && b.l.some(t => t.c === r.c) && !b.l.some(t => used.has(t) || (t.nr || '').split(' ').includes(key))), t = b && b.l.find(t => t.c === r.c); if (t) { for (const t of b.l) used.add(t); twins.push({key, rec: r.id, t: t.id, d: x.next, a: r.a, k: r.k, name: r.n, note: t.n, ids: b.l.map(t => t.id)}); }
       const d = x.next < c.today ? c.today : x.next;
       if (!onCard) add(x.next, r.k === 'i' ? r.a : -r.a, r.n, 'rec'); else if (r.k === 'i') bills[w.id].l.push({d, a: r.a, pay: 1}); else charge(w.id, d, r.a);
     }
   }
-  /* What a card pays late for another card is already counted there, so that part is no charge on it. How much that is depends only on days before the payment: going round until nothing changes ends, and the order of the cards never matters. */
-  const all = Object.values(bills), known = new Map(back), charged = (l, own) => l.map(m => m.pay || !m.t ? m : {...m, a: m.a - (known.get(m.t) || 0) - (own.get(m.t) || 0)}).filter(m => m.a > 0); let moved = new Map();
-  for (const b of all) b.owed.push(...cardOwed(b.k, c.today));
-  for (let i = 0; i < later.length + 2; i++) {
-    const now = new Map(); for (const b of all) { b.m = charged(b.l, moved); b.r = settle(c.today, end, b.owed, b.m.filter(m => m.pay || m.due), b.k.extra || 0); for (const [t, v] of b.r.back) now.set(t, (now.get(t) || 0) + v); }
-    const same = now.size === moved.size && [...now].every(([t, v]) => moved.get(t) === v); moved = now; if (same) break;
+  /* The cards, day by day and all together. open: statements still to pay. gone: what was taken to be paid in cash on its day though no payment was entered, so a later one is that same money.
+     When a card pays for something already counted that way, the debt moves to it and the cash set aside goes along: pre. It pays for that card's statements first when they fall due. As soon as the card owes less than is set aside for it, someone else has paid,
+     and the difference comes back: to the wallet or card that paid, or to the wallets when it was a refund or money the card still had. So one debt takes cash once, through any number of cards. */
+  const all = Object.values(bills), far = '9999-12-31', out = b => b.open.reduce((s, x) => s + x.a, 0), owe = (b, d, a) => { const x = b.open.find(x => x.d === d); if (x) x.a += a; else if (a > 0) { b.open.push({d, a}); b.open.sort((x, y) => x.d < y.d ? -1 : 1); } };
+  const fall = (b, ok) => { for (const x of b.open) if (x.a > 0 && ok(x.d)) { const v = Math.min(b.pre, x.a); b.pre -= v; add(x.d, v - x.a, b.k.n, 'card'); b.gone.push({d: x.d, a: x.a}); x.a = 0; } }, spare = b => { const v = Math.max(0, b.pre - out(b)); b.pre -= v; return v; };
+  for (const b of all) { const k = b.k, rest = (k.debt || 0) - (k.bill || 0); Object.assign(b, {open: [], gone: [], pre: 0, extra: k.extra || 0}); for (const x of cardOwed(k, c.today)) owe(b, x.d, x.a); if (!(k.st && k.pd)) owe(b, far, rest); }
+  const on = m => [m.a, m.t?.w || '', m.t?.to || '', m.t?.n || ''];
+  for (const d of [...new Set(all.flatMap(b => b.l.map(m => m.d)))].sort()) {
+    for (const b of all) fall(b, x => x < d || x < c.today);
+    for (const b of all) for (const m of b.l) if (m.d === d && !m.pay) { const v = Math.min(b.extra, m.a); b.extra -= v; owe(b, m.due || far, m.a - v); b.pre += back.get(m.t) || 0; }
+    for (const {b, m} of all.flatMap(b => b.l.filter(m => m.d === d && m.pay).map(m => ({b, m}))).sort((x, y) => byList(on(x.m), on(y.m)))) {
+      let a = m.a, same = 0; if (m.cash) for (const x of b.gone) { const v = Math.min(a, x.a); if (v > 0) { x.a -= v; a -= v; same += v; if (d <= end) slips.push({due: x.d, d, a: v, name: b.k.n, kind: 'card', id: b.k.id}); } }
+      for (const x of b.open) { const v = Math.min(a, x.a); x.a -= v; a -= v; } b.extra += a;
+      const v = spare(b); if (!m.cash) { add(d, v, `${b.k.n}, phần không phải trả nữa`, 'card'); continue; } back.set(m.t, (back.get(m.t) || 0) + same + v); if (bills[m.t.w]) bills[m.t.w].pre += same + v;
+    }
+    for (const b of all) add(d, spare(b), `${b.k.n}, phần không phải trả nữa`, 'card');
   }
-  for (const {k, m, r} of all) {
-    const rest = (k.debt || 0) - (k.bill || 0), set = k.st && k.pd; if (!set && (rest > 0 || m.some(x => !x.pay && x.d <= end))) skip.cards.push(k.n);
-    for (const x of r.pays) add(x.d, -x.a, k.n, 'card'); keep(r, k.n, 'card', k.id);
+  for (const b of all) {
+    fall(b, x => x <= end); const k = b.k, rest = (k.debt || 0) - (k.bill || 0); if (!(k.st && k.pd) && (rest > 0 || b.l.some(m => !m.pay && m.d <= end && m.a > (back.get(m.t) || 0)))) skip.cards.push(k.n);
   }
   for (const t of later) { const a = flow(t, id => cash.has(id)); add(t.d, a < 0 ? Math.min(0, a + (back.get(t) || 0)) : a, t.n || 'Khoản đã ghi trước', 'tx'); }
   ev.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : b.a - a.a);
@@ -332,12 +347,16 @@ function forecast(c) {
    Left out: what is linked to a recurring item or stands for one of its periods, as the forecast already has it. null until four full weeks are on record. */
 /* nr: the periods, item:day, that the person said this entry is not; one entry can look like several items */
 const notRec = (t, id) => (t.nr || '').split(' ').some(k => k.startsWith(id + ':'));
-/* A bill split into categories is several entries with one h, and only one of them carries the link r. linked: the h of every bill that has one. */
-const linked = txs => new Set(txs.filter(t => t.r && t.h).map(t => t.h));
+/* A bill split into categories is several entries with one h. One link r on it stands for the whole bill, one service in several categories, unless the person linked that part alone: then the other parts say in nr that they are not that period,
+   and each can be a period of its own. linked: a test for entries without a link that belong to a linked part of their bill. */
+function linked(txs) {
+  const m = new Map(); for (const t of txs) if (t.r && t.h) m.has(t.h) ? m.get(t.h).push(t.r) : m.set(t.h, [t.r]);
+  return t => { const l = !t.r && t.h && m.get(t.h); return !!l && l.some(r => !(t.nr || '').split(' ').includes(r)); };
+}
 /* What can stand for a period among entries without a link: each bill as a whole, and each part of a split one. [{l: entries, a: total, d, w, k, whole}] */
-function unlinked(txs) {
-  const has = linked(txs), m = new Map(), out = [], one = (l, whole) => ({l, a: l.reduce((s, t) => s + t.a, 0), d: l[0].d, w: l[0].w, k: l[0].k, whole});
-  for (const t of txs) if (!t.r && !(t.h && has.has(t.h))) { const key = t.h ? [t.h, t.d, t.w, t.k].join('|') : t; m.has(key) ? m.get(key).push(t) : m.set(key, [t]); }
+function unlinked(txs, has = linked(txs)) {
+  const m = new Map(), out = [], one = (l, whole) => ({l, a: l.reduce((s, t) => s + t.a, 0), d: l[0].d, w: l[0].w, k: l[0].k, whole});
+  for (const t of txs) if (!t.r && !has(t)) { const key = t.h ? [t.h, t.d, t.w, t.k].join('|') : t; m.has(key) ? m.get(key).push(t) : m.set(key, [t]); }
   for (const l of m.values()) { out.push(one(l, true)); if (l.length > 1) for (const t of l) out.push(one([t], false)); } return out;
 }
 /* The entries that stand for a period of a recurring item in use without a link: same wallet and category, and the item's name near its day, or its very amount within 3 days of it.
@@ -356,15 +375,14 @@ function periodsIn(e, rec, txs, first, today) {
       all.push({b, key: `${r.id}:${d}`, by: [n && same ? 0 : n ? 1 : 2, far, Math.abs(b.a - r.a), b.whole ? 0 : 1, d, b.d, b.a, r.a, plain(r.n || ''), b.l.map(t => t.c).sort().join()]});
     }
   }
-  const order = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
-  for (const x of all.sort((x, y) => order(x.by, y.by))) if (!done.has(x.key) && !x.b.l.some(t => out.has(t))) { done.add(x.key); for (const t of x.b.l) out.add(t); }
+  for (const x of all.sort((x, y) => byList(x.by, y.by))) if (!done.has(x.key) && !x.b.l.some(t => out.has(t))) { done.add(x.key); for (const t of x.b.l) out.add(t); }
   return out;
 }
 function dailySpend(txs, rec, wallets, today) {
   const on = new Set(wallets.filter(w => !w.x && w.t !== 'saving').map(w => w.id)), e = txs.filter(t => t.k === 'e' && t.d < today && on.has(t.w)); if (!e.length) return null;
   const first = e.reduce((a, t) => t.d < a ? t.d : a, today), weeks = Math.min(12, Math.floor(days(first, today) / 7)); if (weeks < 4) return null;
   const has = linked(txs), own = periodsIn(new Set(e), rec, txs, first, today), sum = Array(weeks).fill(0);
-  for (const t of e) { const k = Math.floor((days(t.d, today) - 1) / 7); if (k < weeks && !t.r && !(t.h && has.has(t.h)) && !own.has(t)) sum[k] += t.a; }
+  for (const t of e) { const k = Math.floor((days(t.d, today) - 1) / 7); if (k < weeks && !t.r && !has(t) && !own.has(t)) sum[k] += t.a; }
   const mid = sum.sort((a, b) => a - b).slice(1, -1); return {a: Math.round(mid.reduce((s, x) => s + x, 0) / mid.length / 7000) * 1000, weeks};
 }
 
@@ -666,5 +684,5 @@ function negSince(w, txs) {
   let b = w.o || 0, from = b < 0 ? '' : null; for (const d of Object.keys(day).sort()) { const was = b; b += day[d]; if (b >= 0) from = null; else if (was >= 0) from = d; } return from;
 }
 
-return {hasData, fxCosts, periodsIn, principal, overpaid, cardDue, badWhy, settle, sides, totals, spendable, flow, ahead, negSince, jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
+return {hasData, interest, fxCosts, periodsIn, principal, overpaid, cardDue, badWhy, settle, sides, totals, spendable, flow, ahead, negSince, jars, jarPlan, jarTakes, splitPct, jarPct, rateAt, holding, owedAt, netAt, priceIn, costOf, FX, readFx, fxPrice, GOLD, GUNIT, readGold, goldPrice, assetValue, readQty, splitRest, dailySpend, readTables, findCols, bankDate, bankMoney, noteKey, planBank, readAmounts, readQuick, sealBackup, sealed, openBackup, makeIcs, balances, worth, keepRate, card, forecast, closing, drift, readCsv, csvDate, csvMoney, planCsv, TEMPLATE, insights, SCHEMA, MAX, p2, iso, toD, addD, days, addM, dim, okDate, onDay, month, plain, isObj, merge, stable, applyOps, diff, diffDocs, entries, at, nest, clash, okAmount, usable, eachTx, countTx, health, makeBackup, readBackup, advance};
 });
