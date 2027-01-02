@@ -28,7 +28,7 @@ function play({from, to, seed}) {
       let c = 0, v = 0; const ds = [...new Set([...x.lent, ...x.paid].map(t => t.d))].sort(), cents = t => Math.round(t.ca * 100);
       for (const d of ds) { for (const t of x.lent) if (t.d === d) { c += cents(t); v += t.a; } for (const t of x.paid) if (t.d === d) { const all = cents(t) >= c; t.a = all ? v : Math.max(1, Math.round(v * cents(t) / c)); v -= t.a; c -= cents(t); } }
     } };
-    const split = () => { for (const x of g) for (const t of x.paid) { const q = find(t.key), l = X.interestOf(q), got = l.reduce((s, y) => s + ((y.k === 'i') === (x.dir === 'lend') ? y.a : -y.a), 0); if (q.a !== t.a || got !== t.money - t.a || l.length > 1 || (x.cu && l.some(y => y.d !== t.d || (y.w || '') !== (t.w || '')))) bad('principal or difference', {want: [t.a, t.money - t.a], got: [q.a, got], n: l.length, g: J(g)}); } };
+    const split = () => { for (const x of g) for (const t of x.paid) { const q = find(t.key), l = X.interestOf(q), got = l.reduce((s, y) => s + ((y.k === 'i') === (x.dir === 'lend') ? y.a : -y.a), 0); if (q.a !== t.a || got !== t.money - t.a || l.length > 1 || l.some(y => y.d !== t.d || (y.w || '') !== (t.w || ''))) bad('principal or difference', {want: [t.a, t.money - t.a], got: [q.a, got], n: l.length, g: J(g)}); } };
     /* one attempt: what the app does must be what is expected, and a refusal must leave everything as it was */
     const attempt = (name, want, go) => {
       tick(); out.tries++; const was = X.L.raw, had = ids(), f0 = X.S.sheets.at(-1)?.f; X.S.toast = null; go(); const ok = !X.S.sheets.length, err = X.S.sheets.at(-1)?.f.err;
@@ -65,7 +65,7 @@ function play({from, to, seed}) {
     const edit = () => {
       const e = pick(all()); if (!e) return; const [x, t, pay] = e, d = R(4) ? day(-60, 45) : t.d, a = x.cu || R(2) ? t.a : Math.max(1, Math.round(t.a * (20 + R(160)) / 100)), y = {...x, lent: x.lent.map(q => q === t ? {...q, d, a} : q), paid: x.paid.map(q => q === t ? {...q, d, a} : q)};
       const want = covered(y) && owe(y, END) >= -eps(x) && !(!pay && d !== t.d && x.due && d > x.due), keep = copy(); X.editTx(find(t.key)); X.setF({d, a}); const r = attempt(pay ? 'edit repayment' : 'edit loan', want, X.saveTx); if (r === 'x') return; if (!r) return close();
-      if (pay && !x.cu) t.money += a - t.a; t.d = d; t.a = a; for (const q of m) if (q.key === t.key && !q.g) { q.d = d; q.v = Math.sign(q.v) * (pay && x.cu ? t.money : a); } back(r, keep);
+      if (pay && !x.cu) t.money += a - t.a; t.d = d; t.a = a; for (const q of m) if (q.key === t.key) { q.d = d; if (!q.g) q.v = Math.sign(q.v) * (pay && x.cu ? t.money : a); } back(r, keep);
     };
     const drop = () => {
       const e = pick(all()); if (!e) return; const [x, t, pay] = e, y = pay ? null : {...x, lent: x.lent.filter(q => q !== t)}, want = pay || (covered(y) && (!x.cu || !x.paid.length) && owe(y, END) >= -eps(x)), keep = copy(); X.editTx(find(t.key)); const r = attempt(pay ? 'delete repayment' : 'delete loan', want, X.dropTx); if (r === 'x') return; if (!r) return close();

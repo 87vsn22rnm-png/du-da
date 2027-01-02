@@ -456,16 +456,19 @@ test('R4-05 cards paying each other, before, on and after the day: the same as a
   for (let z = 0; z < 700; z++) {
     const R = rng(z * 104729 + 11), txs = Array.from({length: 2 + R(14)}, (_, i) => { const d = C.addD(T0, R(130) - 55), a = (1 + R(40)) * 1e5, w = N[R(3)], k = R(7); return {id: 't' + i, s: i, d, a, c: 'an', n: '', ...(k < 3 ? {k: 'e', w} : k < 4 ? {k: 'i', w} : k < 5 ? {k: 't', w: 'nh', to: w} : {k: 't', w: N[(N.indexOf(w) + 1 + R(2)) % 3], to: w})}; });
     const f = run(txs, 90), g = run(txs, 30); A.deepEqual(f.line.slice(0, 31), g.line); A.deepEqual(run(txs, 90, [...N].reverse()).line, f.line);
-    const K = Object.fromEntries(N.map(id => { const w = W.find(w => w.id === id), k = C.card(w, txs.filter(t => t.d <= T0), T0), open = {}; for (const x of k.lates || []) open[x.d] = (open[x.d] || 0) + x.a; if (k.bill > (k.late || 0)) open[k.due] = (open[k.due] || 0) + k.bill - (k.late || 0); return [id, {w, open, rest: k.debt - k.bill, extra: k.extra || 0, early: 0}]; }));
+    const K = Object.fromEntries(N.map(id => { const w = W.find(w => w.id === id), k = C.card(w, txs.filter(t => t.d <= T0), T0), open = {}; for (const x of k.lates || []) open[x.d] = (open[x.d] || 0) + x.a; if (k.bill > (k.late || 0)) open[k.due] = (open[k.due] || 0) + k.bill - (k.late || 0); return [id, {w, open, rest: k.debt - k.bill, extra: k.extra || 0, early: 0, aside: 0}]; }));
     /* the day a charge falls due, counted day by day: the first statement day on or after it, then the first due day after that */
     const due = (w, d) => { let x = d; while (+x.slice(8) !== w.st) x = C.addD(x, 1); do x = C.addD(x, 1); while (+x.slice(8) !== w.pd); return x; }, put = (k, d, a) => { const v = Math.min(k.extra, a), u = due(k.w, d); k.extra -= v; if (a > v) k.open[u] = (k.open[u] || 0) + a - v; };
     for (const id of N) if (K[id].rest > 0) { const k = C.card(K[id].w, txs.filter(t => t.d <= T0), T0), u = due(K[id].w, k.stmt ? C.addD(k.stmt, 1) : T0); K[id].open[u] = (K[id].open[u] || 0) + K[id].rest; }
     let cash = 1e7; const line = [];
     for (let i = 0; i <= 90; i++) {
       const d = C.addD(T0, i), l = i ? txs.filter(t => t.d === d) : [], left = new Map(); for (const t of l) if (t.k === 't') { const k = K[t.to], v = Math.min(k.early, t.a); k.early -= v; left.set(t, t.a - v); }
-      for (const t of l) if (t.k === 'e') put(K[t.w], d, t.a); else if (t.k === 't') t.w === 'nh' ? cash -= left.get(t) : left.get(t) && put(K[t.w], d, left.get(t));
-      for (const t of l) if (t.k !== 'e') { const k = K[t.k === 'i' ? t.w : t.to]; let a = t.k === 'i' ? t.a : left.get(t); for (const u of Object.keys(k.open).sort()) { const v = Math.min(a, k.open[u]); k.open[u] -= v; a -= v; } k.extra += a; }
-      for (const id of N) for (const u in K[id].open) if (u <= d && K[id].open[u]) { cash -= K[id].open[u]; K[id].early += K[id].open[u]; K[id].open[u] = 0; } line.push(cash);
+      for (const t of l) if (t.k === 'e') put(K[t.w], d, t.a); else if (t.k === 't') { const v = t.a - left.get(t); if (t.w === 'nh') cash -= left.get(t); else { put(K[t.w], d, t.a); K[t.w].aside += v; } }
+      /* V2.14.5: money already counted for another card's due day goes along with the debt (aside). What is set aside beyond the debt comes back to who paid. Until then this count made R5-02's mistake too */
+      const owes = k => Object.values(k.open).reduce((s, a) => s + a, 0), spare = k => { const v = Math.max(0, k.aside - owes(k)); k.aside -= v; return v; };
+      for (const t of l) if (t.k !== 'e') { const k = K[t.k === 'i' ? t.w : t.to]; let a = t.k === 'i' ? t.a : left.get(t); for (const u of Object.keys(k.open).sort()) { const v = Math.min(a, k.open[u]); k.open[u] -= v; a -= v; } k.extra += a; const v = spare(k); if (t.k === 't' && t.w !== 'nh') K[t.w].aside += v; else cash += v; }
+      for (const id of N) cash += spare(K[id]);
+      for (const id of N) for (const u of Object.keys(K[id].open).sort()) if (u <= d && K[id].open[u]) { const v = Math.min(K[id].aside, K[id].open[u]); K[id].aside -= v; cash -= K[id].open[u] - v; K[id].early += K[id].open[u]; K[id].open[u] = 0; } line.push(cash);
     }
     A.deepEqual(f.line, line, 'z' + z);
   }
@@ -474,4 +477,40 @@ test('R4-06 each statement knows what is entered ahead for it', () => {
   const T0 = '2027-01-20', w = {id: 'the', t: 'credit', st: 10, pd: 25}, old = e4('a', '2026-12-06', 1e6, {w: 'the'}), now = e4('b', '2027-01-03', 2e6, {w: 'the'}), pay = (a, d = '2027-01-22', from = 'nh') => ({id: 'p' + d + a, k: 't', a, w: from, to: 'the', d}), due = (...l) => { const k = {...w, ...C.card(w, [old, now], T0)}; return C.cardDue(k, l, new Set(['nh']), T0, new Set(['the', 'm'])).map(x => [x.d, x.left, x.by.map(p => [p.d, p.a])]); };
   const O = '2026-12-25', J = '2027-01-25', D = '2027-01-22'; A.deepEqual(due(), [[O, 1e6, []], [J, 2e6, []]]); A.deepEqual(due(pay(1e6)), [[O, 0, [[D, 1e6]]], [J, 2e6, []]]); A.deepEqual(due(pay(4e5)), [[O, 6e5, [[D, 4e5]]], [J, 2e6, []]]);
   A.deepEqual(due(pay(15e5)), [[O, 0, [[D, 1e6]]], [J, 15e5, []]].map((x, i) => i ? [J, 15e5, [[D, 5e5]]] : x)); A.deepEqual(due(pay(3e6)), [[O, 0, [[D, 1e6]]]]); A.deepEqual(due(pay(1e6, '2027-01-22', 'm')), due(pay(1e6))); A.deepEqual(due(pay(4e5), pay(6e5, '2027-01-28')), [[O, 0, [[D, 4e5], ['2027-01-28', 6e5]]], [J, 2e6, []]]); A.deepEqual(due(pay(3e6, '2027-01-29')), [[O, 0, [['2027-01-29', 1e6]]], [J, 0, [['2027-01-29', 2e6]]]]);
+});
+
+/* ---------- V2.14.5: fifth independent review ---------- */
+test('R5-02 one debt takes cash once through two or three cards: money is conserved, seen from any day', () => {
+  const T0 = '2027-01-20', E = '2027-07-20', N = ['v', 'm', 'j'], W = [{id: 'nh', t: 'bank'}, {id: 'v', t: 'credit', st: 10, pd: 25}, {id: 'm', t: 'credit', st: 10, pd: 15}, {id: 'j', t: 'credit', st: 20, pd: 5}];
+  const at = (txs, today, end, order = N, debts = []) => C.forecast({today, n: C.days(today, end), start: 1e7 - txs.reduce((s, t) => s + (t.w === 'nh' && t.d <= today ? t.a : 0), 0), wallets: W, txs, rec: [], debts, cards: order.map(id => { const w = W.find(w => w.id === id); return {...w, n: id, ...C.card(w, txs, today)}; })});
+  const t = (d, a, w, to) => ({id: d + w + to, k: 't', d, a, w, to, n: ''}), buy = (a, w = 'v', d = '2027-01-03') => e4('b' + w + d, d, a, {w}), days = ['2027-01-20', '2027-01-27', '2027-02-01'];
+  const same = (txs, end, want) => { for (const o of [N, [...N].reverse()]) for (const d of days) A.equal(at(txs, d, end, o).end, want, d); }, late = t('2027-01-27', 2e6, 'm', 'v');
+  for (const a of [5e5, 1e6, 2e6]) { same([buy(2e6), late, t('2027-02-01', a, 'nh', 'm')], '2027-02-19', 8e6); same([buy(2e6), late, t('2027-02-20', a, 'nh', 'm')], '2027-02-25', 8e6); }
+  same([buy(2e6), late, t('2027-02-01', 3e6, 'nh', 'm')], '2027-02-19', 7e6); /* 1.000.000 too much is money on the card */
+  same([buy(2e6), late, buy(1e6, 'm', '2027-02-02'), t('2027-02-05', 1e6, 'nh', 'm')], '2027-02-19', 7e6); /* the card's own debt is still paid */
+  same([buy(2e6), t('2027-01-26', 2e6, 'nh', 'm'), late], '2027-02-19', 8e6); /* the source card was paid before it paid */
+  same([buy(2e6), late, {id: 'r', k: 'i', d: '2027-02-02', a: 5e5, w: 'm', c: 'khac', n: ''}], '2027-02-19', 85e5); /* a refund on the source card */
+  same([buy(2e6), late, t('2027-02-18', 2e6, 'j', 'm'), t('2027-02-25', 2e6, 'nh', 'j')], '2027-03-10', 8e6); /* three cards, each after its day */
+  same([buy(2e6), late, t('2027-02-18', 2e6, 'v', 'm'), t('2027-02-26', 2e6, 'nh', 'v')], '2027-03-30', 8e6); /* round and back */
+  /* the same when a card pays a person late, and the bank pays the card */
+  const debt = {id: 'd', dir: 'borrow', who: 'H', a: 2e6, left: 0, d: '2026-12-01', due: '2027-01-25'}, px = {id: 'p', k: 'x', b: 'd', o: -1, a: 2e6, w: 'm', d: '2027-01-27', n: ''}; for (const a of [0, 1e6, 2e6]) A.equal(at([px, ...(a ? [t('2027-02-01', a, 'nh', 'm')] : [])], T0, '2027-02-19', N, [debt]).end, 8e6);
+  /* End far after every due day = start, less what the wallet paid, less what is really still owed. No forecast rule is used to work that out */
+  for (let z = 0; z < 1200; z++) {
+    const R = rng(z * 104729 + 5), txs = Array.from({length: 3 + R(14)}, (_, i) => { const d = C.addD(T0, R(120) - 50), a = (1 + R(40)) * 1e5, w = N[R(3)], k = R(6); return {id: 't' + i, s: i, d, a, c: 'an', n: '', ...(k < 2 ? {k: 'e', w} : k < 4 ? {k: 't', w: 'nh', to: w} : {k: 't', w: N[(N.indexOf(w) + 1 + R(2)) % 3], to: w})}; });
+    const want = 1e7 - txs.reduce((s, t) => s + (t.w === 'nh' ? t.a : 0), 0) - N.reduce((s, id) => s + Math.max(0, txs.reduce((s, t) => s + (t.w === id ? t.a : 0) - (t.to === id ? t.a : 0), 0)), 0);
+    for (const v of [0, 7, 26, 70]) A.equal(at(txs, C.addD(T0, v), E, v % 2 ? N : [...N].reverse()).end, want, `z${z} ${v}`);
+  }
+});
+test('R5-03 one bill for two services: each part is its own period; one service in several categories stays one', () => {
+  const D5 = '2027-01-05', rec = [R4({n: 'Wifi', a: 4e5, f: 'm', next: D5, dd: 5}), R4({id: 'q', n: 'Phim', c: 'vui', a: 6e5, f: 'm', next: D5, dd: 5})], a = e4('a', D5, 4e5, {h: 'h', n: 'Combo'}), b = e4('b', D5, 6e5, {h: 'h', n: 'Combo', c: 'vui'}), F = (txs, rc = rec, n = 30) => C.forecast({today: N4, n, start: 1e7, wallets: W4, rec: rc, debts: [], cards: [], txs}), tw = f => f.twins.map(x => [x.key, x.t, x.ids.join()]), K = 'r:' + D5, Q = 'q:' + D5;
+  A.deepEqual(tw(F([a, b])), [[K, 'a', 'a'], [Q, 'b', 'b']]); A.equal(F([a, b]).end, 8e6);
+  for (const [l, left] of [[[{...a, r: K}, {...b, nr: K}], [[Q, 'b', 'b']]], [[{...a, nr: Q}, {...b, r: Q}], [[K, 'a', 'a']]], [[{...a, r: K}, b], [[Q, 'b', 'b']]]]) A.deepEqual(tw(F(l)), left); /* the last one: linked by 2.14.4, still asked about */
+  const both = [{...a, r: K, nr: Q}, {...b, r: Q, nr: K}]; A.deepEqual([F(both).end, tw(F(both))], [9e6, []]);
+  /* everyday spending: what was linked alone takes only itself out; a linked bill takes all its parts */
+  const ds = ['2026-11-28', '2026-12-05', '2026-12-12', '2026-12-19', '2026-12-26'], w = [R4()], l = nr => ds.flatMap((d, i) => [e4('a' + i, d, 5e5, {h: 'h' + i, r: 'r:' + d}), e4('b' + i, d, 7e5, {c: 'vui', n: '', h: 'h' + i, ...(nr ? {nr: 'r:' + d} : {})})]); A.equal(C.dailySpend(l(0), w, W4, N4).a, 0); A.equal(C.dailySpend(l(1), w, W4, N4).a, 1e5);
+});
+test('R5-04 a link alone does not make an entry interest: kinds are checked, and old ledgers are reported', () => {
+  const p = {id: 'p', k: 'x', o: -1, b: 'd', a: 1e6, w: 'nh', d: N4}, fx = {...p, cu: 'USD', ca: 40, cr: 25000}, x = o => ({id: 'g', k: 'e', a: 1e5, c: 'laivay', w: 'nh', d: N4, g: 'p', ...o});
+  A.ok(C.interest(x(), p)); A.ok(C.interest(x({k: 'i'}), fx)); A.ok(!C.interest(x({k: 'i'}), p)); A.ok(!C.interest(x({k: 't', to: 'tm'}), fx)); A.ok(!C.interest(x({to: 'tm'}), fx)); A.ok(!C.interest(x({g: 'z'}), p)); A.ok(C.interest(x({k: 'i'}), {...p, o: 1})); A.ok(!C.interest(x(), {...p, o: 1}));
+  const H = (g, pay = p) => C.health({cfg: {}, 't2027-01': {tx: {p: pay, g}}}, {cats: {laivay: {k: 'e'}}, wallets: {nh: 1, tm: 1}, debts: {d: {id: 'd', dir: 'borrow', a: 2e6, d: '2027-01-01'}}, today: N4}).list.filter(x => x.kind === 'link').map(x => x.id); A.deepEqual(H(x()), []); A.deepEqual(H(x({k: 't', to: 'tm'})), ['g']); A.deepEqual(H(x({to: 'tm'}), fx), ['g']);
 });

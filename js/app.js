@@ -1,5 +1,5 @@
 const {html, render, useEffect, useLayoutEffect, useRef, useState} = htmPreact;
-const VER = '2.14.4', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.14.5', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -353,9 +353,9 @@ const payOf = (f, d) => { const ca = d.cu ? Math.min(f.ca, d.cl) : 0, on = f.d |
 function regain(d, p0, p1) {
   const ops = [], undo = [], lend = d.dir === 'lend', sign = x => (x.k === 'i') === lend ? x.a : -x.a, l = interestOf(p0), over = p0.a + l.reduce((s, x) => s + sign(x), 0) - p1.a - l.slice(1).reduce((s, x) => s + sign(x), 0), up = lend === over > 0, k = up ? 'i' : 'e';
   const put = (x, y) => { if (x && y && ['k', 'a', 'c', 'w', 'd', 'n'].every(q => (x[q] ?? '') === (y[q] ?? ''))) return; const far = x && (!y || month(x.d) !== month(y.d)); ops.push(...(far ? [delOp(x)] : []), ...(y ? [putOp(y)] : [])); undo.push(...(y && (!x || far) ? [delOp(y)] : []), ...(x ? [putOp(x)] : [])); };
-  const x = l[0], base = x?.k === k ? x : {...x, c: up ? 'lai' : lend ? 'khac' : 'laivay', n: fxNote(d.who)};
-  if (over || x) put(x, over ? {...base, id: x?.id || uid(), g: p1.id, s: x?.s || Date.now(), k, a: Math.abs(over), w: p1.w, d: p1.d} : null);
-  for (const y of l.slice(1)) put(y, {...y, w: p1.w, d: p1.d}); return [ops, undo];
+  const x = l[0], base = x?.k === k ? x : {...x, c: up ? 'lai' : lend ? 'khac' : 'laivay', n: x?.n && ![`Lãi từ ${d.who}`, `Lãi trả ${d.who}`].includes(x.n) ? x.n : fxNote(d.who)}, at = y => ({w: !y || (y.w || '') === (p0.w || '') ? p1.w : y.w, d: !y || y.d === p0.d ? p1.d : y.d}); /* a day or wallet the person gave it is kept */
+  if (over || x) put(x, over ? {...base, id: x?.id || uid(), g: p1.id, s: x?.s || Date.now(), k, a: Math.abs(over), ...at(x)} : null);
+  for (const y of l.slice(1)) put(y, {...y, ...at(y)}); return [ops, undo];
 }
 /* After a change to debt d: d1 and l are the debt and its entries as they will be. Repayments from day `from` on are worked out again. but: the one being written, left to the caller. [ops, undo, how many] */
 function recost(d1, l, from, but) {
@@ -379,7 +379,12 @@ const openTx = (f = {}) => { const k = f.k || 'e'; push('tx', {...((k === 'e' ||
 /* loan entries saved by the first version keep the person's name in n; newer ones have it in p and a real note in n */
 const editTx = t => t.v ? push('trade', {id: t.v, o: t.o, old: t, q: t.q ? qt(t.q) : '', a: t.a, p: Math.round(t.a / (t.q || 1)), by: 'a', w: t.w, d: t.d, n: t.n || ''}) : push('tx', {...t, n: t.k === 'x' && !t.p ? '' : t.n || '', p: t.k === 'x' ? t.p || t.n : null, m: t.k === 'x' ? modeOf(t) : null, ...(fxOf(t) ? {crm: 1} : {cu: '', ca: 0, cr: 0}), old: t});
 const delOp = t => [month(t.d), {tx: {[t.id]: null}}], putOp = t => [month(t.d), {tx: {[t.id]: pack(t, true)}}];
-const interestOf = t => D.tx.filter(x => x.g === t.id);
+const interestOf = t => D.tx.filter(x => Core.interest(x, t)), paidIn = x => x?.g && D.tx.find(t => Core.interest(x, t)); /* the repayment an entry goes with */
+/* Interest follows its repayment to another day, its amount and wallet as they are. One that was given a day of its own stays there. [ops, undo] */
+function carry(p0, p1) {
+  const ops = [], undo = []; if (p0.d !== p1.d) for (const x of interestOf(p0)) if (x.d === p0.d) { const y = {...x, d: p1.d}, far = month(x.d) !== month(y.d); ops.push(...(far ? [delOp(x)] : []), putOp(y)); undo.push(...(far ? [delOp(y)] : []), putOp(x)); }
+  return [ops, undo];
+}
 /* one spelling for a label, however it is typed */
 const sameLab = s => { s = (s || '').trim().replace(/\s+/g, ' ').slice(0, 30); return s && ([...D.lab.keys()].find(k => k === s) || [...D.lab.keys()].find(k => nfcl(k) === nfcl(s)) || s); }, nfcl = s => s.normalize('NFC').toLowerCase();
 function saveTx() {
@@ -388,10 +393,11 @@ function saveTx() {
   if (f.k === 'x' && !f.old) return saveLoan(f);
   if ((f.k === 'e' || f.k === 'i') && (!f.c || cat(f.c).k !== f.k)) return bad('Chọn một danh mục bên dưới');
   if (f.k === 't' && (!f.w || !f.to || f.w === f.to)) return bad('Chọn hai ví khác nhau');
-  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, nr: old?.nr || null, g: old?.g || null, l: (f.k === 'e' || f.k === 'i') && sameLab(f.l) || null, h: old?.h || null, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {}), id: old?.id || uid()};
+  const old = f.old, now = Date.now(), t = {k: f.k, a: f.a, c: f.k === 'e' || f.k === 'i' ? f.c : '', w: f.w, to: f.k === 't' ? f.to : '', d: f.d || today(), n: f.n.trim(), s: old?.s || now, b: f.k === 'x' ? f.b : null, o: f.k === 'x' ? f.o : null, p: f.k === 'x' ? f.p : null, r: old?.r || null, nr: old?.nr || null, g: paidIn(old) ? old.g : null, l: (f.k === 'e' || f.k === 'i') && sameLab(f.l) || null, h: old?.h || null, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {}), id: old?.id || uid()};
   const parts = (f.k === 'e' || f.k === 'i') && f.parts || [], cut = parts.length && Core.splitRest(f.a, f.c, parts);
   if (cut) { if (cut.err) return bad(cut.err); t.a = cut.rest; t.h ||= uid(); if (f.cu) t.ca = r2(f.ca - parts.reduce((s, x) => s + r2(x.a / f.cr), 0)); }
   if (old && stale(old)) return bad('Khoản này vừa được sửa hoặc xóa ở nơi khác. Đóng lại rồi mở bản mới.');
+  const go = paidIn(old); if (go && t.k !== old.k) return bad(`Khoản này đi kèm lần ${title(go)} ngày ${dm(go.d)} nên không đổi loại được`);
   const ops = [], undo = [], d = f.k === 'x' && debt(f.b); let again = 0;
   if (d?.cu && (t.ca !== old.ca || t.a !== old.a)) { if (LM[f.m].pay) return bad('Muốn đổi số tiền thì xóa lần trả này rồi ghi lại'); if (d.got) return bad('Đã có lần trả. Xóa các lần trả trước.'); }
   if (d && LM[f.m].pay && t.a > d.left + old.a) return bad(`Nhiều hơn số còn nợ, ${vnd(d.left + old.a)}`);
@@ -405,8 +411,9 @@ function saveTx() {
     /* another day, another average: what comes off the debt follows the day, here and in the repayments after it */
     if (d.cu && t.d !== old.d) { const l = [...(D.paid[d.id] || []).filter(x => x.id !== t.id), t], from = t.d < old.d ? t.d : old.d, a = LM[f.m].pay && isFx(d, l) && Core.fxCosts(d, l, from)?.get(t.id); if (a && a !== t.a) { t.a = a; t.cr = a / t.ca; again = 1; } const r = recost(d, l, from, t.id); ops.push(...r[0]); undo.push(...r[1]); again += r[2]; }
   }
-  /* what was recorded with a foreign repayment stays in its wallet and day */
-  if (d?.cu && LM[f.m].pay && (t.w !== old.w || t.d !== old.d)) { const g = regain(d, old, t); ops.push(...g[0]); undo.push(...g[1]); }
+  /* what was recorded with a repayment goes along to another day; with a foreign one, to another wallet too */
+  const apart = d && LM[f.m].pay && t.d !== old.d && interestOf(old).find(x => x.d !== old.d);
+  if (d && LM[f.m].pay && (t.w !== old.w || t.d !== old.d)) { const g = d.cu ? regain(d, old, t) : carry(old, t); ops.push(...g[0]); undo.push(...g[1]); }
   if (old && month(old.d) !== month(t.d)) { ops.push([month(old.d), {tx: {[t.id]: null}}]); undo.push([month(t.d), {tx: {[t.id]: null}}]); }
   /* an entry of another kind is not the recurring item any more: no link, and its period is open again */
   const item = f.rec && D.rec.find(r => r.id === f.rec), r = item?.k === f.k && item;
@@ -415,13 +422,14 @@ function saveTx() {
   if (r) { const key = `${f.rec}:${f.recDue}`; if (r.next !== f.recDue || D.tx.some(x => x.r === key)) return bad('Kỳ này đã được ghi rồi, không ghi lần nữa.'); t.r = key; }
   ops.push([month(t.d), {tx: {[t.id]: pack(t, !!old)}}]);
   undo.push(old ? [month(old.d), {tx: {[t.id]: pack(old, true)}}] : [month(t.d), {tx: {[t.id]: null}}]);
-  parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, ...(f.cu ? {ca: r2(x.a / f.cr)} : {}), r: null, nr: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
+  parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, ...(f.cu ? {ca: r2(x.a / f.cr)} : {}), r: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
   if (r) { ops.push(['cfg', {rec: {[r.id]: {next: nextOpen(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
+  const more = (again ? AGAIN : '') + (apart ? ` Khoản ${title(apart)} đang ghi riêng ngày ${dm(apart.d)} nên giữ nguyên.` : '');
   if (!done(ops)) return;
-  if (t.d > today()) return say(`${old ? 'Đã sửa' : 'Đã ghi trước'} ${amtF(f)}. Tính vào số dư từ ${dm(t.d)}.${again ? AGAIN : ''}`, undo);
+  if (t.d > today()) return say(`${old ? 'Đã sửa' : 'Đã ghi trước'} ${amtF(f)}. Tính vào số dư từ ${dm(t.d)}.${more}`, undo);
   if (parts.length) return say(`${old ? 'Đã tách' : 'Đã ghi'} ${amtF(f)} vào ${parts.length + 1} mục.`, undo);
   const lim = t.k === 'e' && periodOf(t.d) === cur() && D.bud.c[t.c];
-  let msg = old ? `Đã sửa.${again ? AGAIN : ''}` : `Đã ghi ${amtF(f)}${lim ? '' : ', ' + title(t)}.`;
+  let msg = old ? `Đã sửa.${more}` : `Đã ghi ${amtF(f)}${lim ? '' : ', ' + title(t)}.`;
   if (lim) { const left = lim - (byCat(listOf(cur()), 'e').find(x => x[0] === t.c)?.[1] || 0); msg += left >= 0 ? ` ${cat(t.c).n} còn ${vnd(left)} trong hạn mức.` : ` ${cat(t.c).n} đã vượt hạn mức ${vnd(-left)}.`; }
   const dip = !old && (t.k === 'e' || t.k === 't') && D.neg.find(w => w.id === t.w); if (dip && D.bal[dip.id] + t.a >= 0) return say(`${msg} ${dip.n} vừa xuống âm ${vnd(-D.bal[dip.id])}.`, undo);
   if (D.jar && t.k === 'i') { const n = D.jar.split(t).length; if (n) msg += ` Đã chia vào ${n} hũ.`; }
@@ -462,11 +470,14 @@ const nextOpen = r => { const has = new Set(D.tx.map(t => t.r).filter(Boolean));
 /* [ops, undo] that open the period an entry was the record of, if it is the latest one */
 const openAgain = t => { const [rid, on] = (t.r || '').split(':'), r = D.rec.find(r => r.id === rid); return r && r.next > on && r.next === nextOpen({...r, next: on}) ? [[['cfg', {rec: {[r.id]: {next: on}}}]], [['cfg', {rec: {[r.id]: {next: r.next}}}]]] : [[], []]; };
 /* the same when the entry was part of a split bill: the rest of the bill still stands for the period, so the link goes to another part */
-const handOn = t => { const x = t.r && t.h && D.tx.find(x => x.h === t.h && x.id !== t.id && x.k === t.k && !x.r); return x ? [[[month(x.d), {tx: {[x.id]: {r: t.r}}}]], [[month(x.d), {tx: {[x.id]: {r: null}}}]]] : openAgain(t); };
+const handOn = t => { const x = t.r && t.h && D.tx.find(x => x.h === t.h && x.id !== t.id && x.k === t.k && !x.r && !(x.nr || '').split(' ').includes(t.r)); return x ? [[[month(x.d), {tx: {[x.id]: {r: t.r}}}]], [[month(x.d), {tx: {[x.id]: {r: null}}}]]] : openAgain(t); };
 /* an entry that looks like a recurring period: one and the same, or two */
 function pairRec(x, one) {
   const t = D.tx.find(t => t.id === x.t), r = D.rec.find(r => r.id === x.rec); if (!t || !r) return;
-  const p = one ? {r: x.key, nr: null} : {nr: [...new Set([...(t.nr || '').split(' ').filter(Boolean), x.key])].join(' ')}, ops = [[month(t.d), {tx: {[t.id]: p}}]], undo = [[month(t.d), {tx: {[t.id]: {r: t.r || null, nr: t.nr || null}}}]];
+  /* One part of a bill paid for this item alone: the other parts, which x does not hold, are marked as not being this period, and this one as not being theirs. So each can be a period of its own. */
+  const not = (t, l) => [...new Set([...(t.nr || '').split(' ').filter(Boolean), ...l])].join(' ') || null, rest = one && t.h ? D.tx.filter(y => y.h === t.h && !x.ids.includes(y.id)) : [];
+  const p = one ? {r: x.key, nr: not({nr: (t.nr || '').split(' ').filter(k => k !== x.key).join(' ')}, rest.map(y => y.r).filter(Boolean))} : {nr: not(t, [x.key])}, ops = [[month(t.d), {tx: {[t.id]: p}}]], undo = [[month(t.d), {tx: {[t.id]: {r: t.r || null, nr: t.nr || null}}}]];
+  for (const y of rest) { ops.push([month(y.d), {tx: {[y.id]: {nr: not(y, [x.key])}}}]); undo.push([month(y.d), {tx: {[y.id]: {nr: y.nr || null}}}]); }
   if (one && r.next === x.d) { ops.push(['cfg', {rec: {[r.id]: {next: nextOpen(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
   commit(ops) ? say(one ? `Đã gắn với khoản định kỳ ${x.name}, chỉ tính một lần.` : 'Đã giữ thành hai khoản khác nhau.', undo) : say(L.err);
 }
@@ -854,16 +865,17 @@ X.tx = ({f}) => {
   const io = f.k === 'e' || f.k === 'i', M = f.k === 'x' && LM[f.m], q = typed(f), sum = isSum(q), s = f.cu ? q && !sum ? showSum(q) : curR(f.ca || 0, '').trim() : raw(f.a), unit = f.cu || 'đ', fixed = M && (M.pay ? debt(f.b)?.cu : f.old), of = !q && !f.old && io ? often(f.k, f.cu) : [], many = D.wal.filter(w => !w.x).length > 1;
   const kind = k => {
     const clear = f.tp && k === 'x' && f.cu && !typed(f) ? {cu: '', ca: 0, cr: 0} : f.tp && k !== 'x' && k !== 't' && !f.cu && !typed(f) && !f.old ? tripF() : f.cu && (k === 't' || (f.k === 'x' && debt(f.b)?.cu)) ? {cu: '', ca: 0, cr: 0, crm: 0, q: undefined, a: 0, auto: 0} : f.auto && f.k === 'x' ? fill(f, 0) : {};
-    if (k === 't') { const p = pair(); setF(p ? {k, ...clear, ...p} : {err: 'Cần ít nhất hai ví đang dùng để chuyển tiền'}); }
+    if (k === 't') { const p = f.old?.to && wal(f.old.to) && f.old.to !== f.w ? {w: f.w, to: f.old.to} : pair(); setF(p ? {k, ...clear, ...p} : {err: 'Cần ít nhất hai ví đang dùng để chuyển tiền'}); }
     else if (k === 'x') setF({k, ...clear, c: '', m: 'lend', b: '', sep: 0, who: f.who || '', due: f.due || '', w: loanW()});
     else setF({k, ...clear, c: '', parts: null, w: f.w || lastW(k)});
   };
+  const go = paidIn(f.old);
   const typing = {onFocus: () => setF({kb: 1}), onBlur: () => setF({kb: 0}), onKeyDown: e => e.key === 'Enter' && e.target.blur()};
   const wc = (key, all, none, lead) => html`<label class="chip">${lead && html`<em>${lead}</em>`}<${Ic} n=${'i-' + (wal(f[key]) ? wIcon(wal(f[key]))[1] : 'wallet')} /><span>${wName(f[key])}</span><${Ic} n="b-caret-down" c="cd" /><select id=${'tx-' + key} aria-label=${lead ? `${lead} ví` : M ? (M.o < 0 ? 'Lấy từ ví' : 'Tiền vào ví') : 'Ví'} value=${f[key]} onChange=${e => setF({[key]: e.target.value})}>${none && html`<option value="" selected=${!f[key]}>Không tính vào ví</option>`}${D.wal.filter(w => !w.x || w.id === f[key]).map(w => html`<option value=${w.id} selected=${w.id === f[key]}>${w.n} (${vnd(D.bal[w.id])})</option>`)}</select></label>`;
   const dc = html`<label class="chip"><${Ic} n="r-calendar-blank" /><span>${f.d ? (Math.abs(days(f.d, today())) < 2 ? dLabel(f.d) : `${['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][toD(f.d).getDay()]}, ${dm(f.d)}`) : 'Hôm nay'}</span><${Ic} n="b-caret-down" c="cd" /><input id="tx-d" type="date" aria-label="Ngày" value=${f.d || today()} onChange=${e => { setF({d: e.target.value === today() && !f.old ? '' : e.target.value || f.d}); newRate(); }} /></label>`;
   const note = html`<input id="tx-n" class="note" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder=${io && !f.old && !f.rec ? f.cu ? 'Gõ nhanh: cà phê 80' : 'Gõ nhanh: cà phê 35k' : 'Ghi chú, không bắt buộc'} aria-label="Ghi chú" value=${f.n} onInput=${e => quick(e.target.value)} ...${typing} onBlur=${quickEnd} />`;
   return html`<div class="shh"><button type="button" onClick=${pop}>Hủy</button>
-    ${f.old && M ? html`<h2>${M.t}</h2>` : html`<${Seg} label="Loại" v=${f.k} on=${kind} opts=${[['e', 'Chi'], ['i', 'Thu'], ...(many || f.k === 't' ? [['t', 'Chuyển ví']] : []), ...(f.old ? [] : [['x', 'Vay nợ']])]} />`}
+    ${f.old && M ? html`<h2>${M.t}</h2>` : go ? html`<h2>${f.k === 'e' ? 'Chi' : 'Thu'}</h2>` : html`<${Seg} label="Loại" v=${f.k} on=${kind} opts=${[['e', 'Chi'], ['i', 'Thu'], ...(many || f.k === 't' ? [['t', 'Chuyển ví']] : []), ...(f.old ? [] : [['x', 'Vay nợ']])]} />`}
     ${f.old ? html`<button type="button" class="ib" aria-label="Xóa khoản này" onClick=${dropTx}><${Ic} n="r-trash" /></button>` : html`<span></span>`}</div>
   <div class="amt" onClick=${e => !f.pad && !e.target.closest('.chips,.cur') && setF({pad: 1, err: f.err})}><button type="button" class=${'a0 ' + (f.pad ? 'on' : '')} aria-expanded=${!!f.pad} aria-label=${`Số tiền ${s} ${unit}. Mở bàn phím số`}><output key=${s + unit} class=${q ? '' : 'z'} style=${fit(s + ' ' + unit, 3, f.k === 't' ? 160 : 222)} aria-label="Số tiền">${s} <small>${unit}</small></output></button>
     ${f.k !== 't' && (fixed ? '' : html`<label class="cur"><span>${f.cu || 'VND'}</span><${Ic} n="b-caret-down" /><select id="tx-cu" aria-label="Đơn vị tiền" value=${f.cu || ''} onChange=${e => setCu(e.target.value)}>${curs().map(([k, n]) => html`<option value=${k} selected=${k === (f.cu || '')}>${n}</option>`)}</select></label>`)}
@@ -871,7 +883,7 @@ X.tx = ({f}) => {
     <div class="say">${f.err ? html`<span class="err" role="alert">${f.err}</span>` : sum ? html`<span class="calc" aria-label="Phép tính">${showSum(q)}</span>` : f.cu && !of.length ? f.ca && f.cr ? `Bằng ${vnd(f.a)}` : f.cr ? f.pad ? `Nhập số tiền ${f.cu}` : `Chạm vào đây để nhập số ${f.cu}` : 'Chưa có tỷ giá' : f.a ? words(f.a) : f.many ? 'Thấy nhiều số tiền, bấm số cần ghi' : of.length ? html`<div class="chips" aria-label="Hay ghi">${of.map(t => html`<button type="button" class="chip" onClick=${() => setF({...(f.cu ? {ca: t.ca, a: Math.round(t.ca * f.cr)} : {a: t.a}), q: undefined, eq: 0, c: t.c, n: t.n || '', w: wal(t.w) ? t.w : f.w})}><${Ic} n=${'i-' + cat(t.c).i} />${title(t)} ${f.cu ? curF(t.ca, '').trim() : brief(t.a)}</button>`)}</div>` : f.pad ? 'Bấm số bên dưới' : 'Chạm vào đây để nhập số tiền'}</div></div>
   <div class="bd" onClickCapture=${() => top()?.f.pad && setF({pad: 0})}>${f.cu && html`<button type="button" class="chip rt" onClick=${() => push('rate', {cu: f.cu, ca: f.ca, r: f.cr ? qt(f.cr) : '', p: f.cr, a: f.a, d: f.d, old: !!f.old})}><span>${f.cr ? `1 ${f.cu} = ${qt(r2(f.cr))} đ` : `Nhập tỷ giá 1 ${f.cu}`}</span><small>${!f.cr ? '' : f.cr === rateOf(f.cu, f.d) ? rateSay(f.cu, f.d) : f.old ? 'đã lưu' : 'tự nhập'}</small><${Ic} n="b-caret-down" c="cd" /></button>`}${f.k === 't' ? html`<div class="mv">${wc('w', 1, 0, 'Từ')}${wc('to', 1, 0, 'Sang')}<button type="button" class="swap" aria-label="Đổi chiều chuyển" onClick=${() => setF({w: f.to, to: f.w})}><${Ic} n="b-arrows-down-up" /></button></div><div class="det" style="grid-template-columns:1fr">${dc}</div>${note}${f.tip && f.to === f.tipTo && html`<p class="more">${f.tip}</p>`}`
     : M ? html`${f.old ? html`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:6px"><p style="font-weight:600">${title(f.old)}</p>${debt(f.old.b) && html`<button type="button" class="lnk" style="flex:none" onClick=${() => canMove(f.old) ? push('move', {id: f.old.id, who: '', to: ''}) : (pop(), editDebt(debt(f.old.b)))}>Đổi người</button>`}</div>` : html`<${LoanWho} f=${f} typing=${typing} />`}<div class="det">${wc('w', 0, 1)}${dc}</div>${!f.old && !M.pay && html`<${LoanDue} f=${f} />`}${note}`
-    : html`${f.old?.h && html`<${Bill} t=${f.old} />`}<div class="det">${wc('w')}${dc}</div>${note}<div class="det" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" class="chip" onClick=${() => push('lab', {v: f.l || ''})}><${Ic} n="r-tag" /><span>${f.l || 'Nhãn'}</span></button>${!f.old?.g && html`<button type="button" class="chip" onClick=${() => f.a && !badSum(f) ? push('split', {k: f.k, a: f.a, c: f.c, parts: f.parts?.length ? f.parts : [{c: '', a: 0}]}) : setF({err: 'Nhập tổng số tiền trước khi tách'})}><${Ic} n="r-receipt" /><span>${f.parts?.length ? `Đã tách ${f.parts.length + 1} mục` : 'Tách mục'}</span></button>`}</div><div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id, qc: ''})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
+    : html`${go && html`<div class="zone" style="margin-bottom:10px"><b>Đi kèm lần ${title(go)}, ngày ${dm(go.d)}</b><p>App tự ghi khoản này cùng lần trả, nên không đổi loại được. Cần chuyển tiền giữa hai ví thì ghi một khoản riêng.</p>${pair() && html`<button type="button" class="btn s" onClick=${() => { const p = pair(); pop(); openTx({k: 't', ...p}); }}>Ghi chuyển ví</button>`}</div>`}${f.old?.h && html`<${Bill} t=${f.old} />`}<div class="det">${wc('w')}${dc}</div>${note}<div class="det" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" class="chip" onClick=${() => push('lab', {v: f.l || ''})}><${Ic} n="r-tag" /><span>${f.l || 'Nhãn'}</span></button>${!f.old?.g && html`<button type="button" class="chip" onClick=${() => f.a && !badSum(f) ? push('split', {k: f.k, a: f.a, c: f.c, parts: f.parts?.length ? f.parts : [{c: '', a: 0}]}) : setF({err: 'Nhập tổng số tiền trước khi tách'})}><${Ic} n="r-receipt" /><span>${f.parts?.length ? `Đã tách ${f.parts.length + 1} mục` : 'Tách mục'}</span></button>`}</div><div class="cg" role="radiogroup" aria-label="Danh mục">${catList(f.k).concat(f.c && cat(f.c).x ? [cat(f.c)] : []).map(c => html`<button type="button" role="radio" aria-checked=${f.c === c.id} onClick=${() => setF({c: c.id, qc: ''})}><${Tile} i=${c.i} c=${c.c} />${c.n}</button>`)}<button type="button" onClick=${() => push('cat', {k: f.k, n: '', i: 'dots-three-outline', c: 0, back: 1})}><span class="tile cn"><${Ic} n="b-plus" /></span>Thêm mục</button></div>`}</div>
   ${!f.kb && !f.pad && html`<div class="ft"><${Save} on=${saveTx} /></div>`}${!f.kb && !!f.pad && html`<div class="pad field">${PAD.map(k => k === 'ok' ? html`<button type="button" class="ok" onClick=${saveTx}>Lưu</button>` : html`<button type="button" class=${OPS[k] && k !== '.' ? 'op' : k === '000' ? 'ooo' : ''} aria-label=${OPS[k]?.[1] || k} onClick=${() => press(k)}>${OPS[k]?.[0] ? html`<${Ic} n=${OPS[k][0]} />` : k === '.' ? ',' : k}</button>`)}</div>`}`;
 };
 /* tỷ giá của một khoản: sửa tỷ giá hoặc số tiền Việt thực trả, số kia chạy theo */
@@ -1422,7 +1434,7 @@ X.snaps = ({f}) => {
     <p class="dim" style="padding-top:16px;font-size:.92rem">Các bản này nằm cùng máy với sổ. Mất máy hoặc xóa app thì mất theo, nên vẫn cần sao lưu ra file.</p><//>`;
 };
 /* data check: shows, never changes */
-const KIND = {bad: 'Không hợp lệ', dup: 'Có thể bị trùng', cat: 'Thiếu danh mục', wal: 'Thiếu ví', debt: 'Vay nợ thiếu gốc', date: 'Ngày ở tương lai'};
+const KIND = {bad: 'Không hợp lệ', dup: 'Có thể bị trùng', cat: 'Thiếu danh mục', wal: 'Thiếu ví', debt: 'Vay nợ thiếu gốc', link: 'Cần xem lại liên kết', date: 'Ngày ở tương lai'};
 const wrongs = () => { const o = l => Object.fromEntries(l.map(x => [x.id, x])); return Core.health(S.demo || live(), {cats: D.cats, wallets: o(D.wal), debts: o(D.debts), today: today()}); };
 X.health = ({f}) => {
   useEffect(() => { Promise.all([navigator.storage?.persisted?.().catch(() => null), box.getCopy(who()).catch(() => null)]).then(([keep, copy]) => setF({keep, copy: copy?.at || 0})); }, []);
