@@ -321,3 +321,36 @@ test('QA-02, QA-03 a longer forecast never changes the days of a shorter one, an
 test('QA-04 a ledger with no entry yet is still worth a copy', () => {
   A.ok(C.hasData({cfg: {wallets: {a: {n: 'A', o: 5}}}})); A.ok(C.hasData({cfg: {assets: {a: {p: 1}}}})); A.ok(C.hasData({'t2026-12': {tx: {a: {a: 1}}}})); A.ok(!C.hasData({})); A.ok(!C.hasData({cfg: {}})); A.ok(!C.hasData(null));
 });
+
+/* ---------- V2.14.2: second independent review ---------- */
+test('R02, R04 a loan entered for later starts on its own day, with or without an entry', () => {
+  const D = o => ({id: 'd', dir: 'borrow', who: 'H', a: 2e6, left: 2e6, d: '2027-01-05', due: '2027-01-20', ...o}), f = (d, tx = [], n = 30) => QF(tx, {n, debts: [d]});
+  A.equal(C.owedAt(D(), [], Q1), 0); A.equal(C.owedAt(D(), [], '2027-01-05'), 2e6);
+  A.deepEqual(evs(f(D())), [['2027-01-20', -2e6]]); A.deepEqual(evs(f(D({dir: 'lend'}))), [['2027-01-20', 2e6]]); A.deepEqual(evs(f(D({due: ''}))), []); A.deepEqual(evs(f(D({due: '2027-02-20'}))), []); A.deepEqual(evs(f(D({due: '2027-02-20'}), [], 60)), [['2027-02-20', -2e6]]);
+  /* with an entry that has no wallet: the same, once */
+  A.deepEqual(evs(f(D(), [qx(2e6, '2027-01-05', 1, {w: ''})])), [['2027-01-20', -2e6]]); A.deepEqual(evs(f(D(), [qx(5e5, '2027-01-05', 1)])), [['2027-01-05', 5e5], ['2027-01-20', -2e6]]);
+  /* paid back in part before the day */
+  A.deepEqual(evs(f(D(), [qx(5e5, '2027-01-10')])), [['2027-01-10', -5e5], ['2027-01-20', -15e5]]);
+  /* more from the same person, later and into no wallet: only the old part is owed today */
+  const more = D({a: 3e6, d: '2026-12-01'}), tx = [qx(2e6, '2027-01-05', 1, {w: ''})]; A.equal(C.owedAt(more, tx, Q1), 1e6); A.equal(C.owedAt(more, tx, '2027-01-05'), 3e6); A.deepEqual(evs(f(more, tx)), [['2027-01-20', -3e6]]);
+});
+test('R03 a file with an amount that cannot be one is refused, a copy of this device still opens', () => {
+  const bk = (a, more = '') => `{"app":"so-thu-chi","schema":2,"docs":{"cfg":{},"t2026-12":{"tx":{"x":{"k":"e","a":${a},"w":"tm","d":"2026-12-01"${more}}}}}}`;
+  for (const a of ['-5', '0', '1.5', '1e999', '"5"', 'null', '1000000000000']) { A.throws(() => C.readBackup(bk(a)), /1 giao dịch có số tiền không hợp lệ.*01\/12\/2026/); A.ok(C.readBackup(bk(a), true).docs); }
+  for (const m of [',"cu":"USD","ca":-4,"cr":26000', ',"cu":"USD","ca":4,"cr":1e999']) A.throws(() => C.readBackup(bk(5, m)), /không hợp lệ/);
+  A.equal(C.readBackup(bk(5)).n, 1); A.equal(C.readBackup(bk(999999999999)).n, 1); A.equal(C.readBackup(bk(104000, ',"cu":"USD","ca":4,"cr":26000')).n, 1);
+});
+test('R07 everyday spending counts what was said to be another entry', () => {
+  const rec = [{id: 'r', k: 'e', a: 1e5, c: 'an', n: ''}], tx = f => Array.from({length: 70}, (_, i) => ({k: 'e', a: 1e5, c: 'an', w: 'tm', d: C.addD(Q1, -i - 1), ...f(i)}));
+  A.equal(C.dailySpend(tx(() => ({})), rec, QW, Q1).a, 0); A.equal(C.dailySpend(tx(i => ({nr: 'r:' + C.addD(Q1, -i - 1)})), rec, QW, Q1).a, 1e5); A.equal(C.dailySpend(tx(() => ({nr: 'zz:2026-12-01'})), rec, QW, Q1).a, 0); A.equal(C.dailySpend(tx(() => ({nr: 'zz:2026-12-01 r:2026-12-01'})), rec, QW, Q1).a, 1e5); A.equal(C.dailySpend(tx(() => ({r: 'r:2026-12-01'})), rec, QW, Q1).a, 0);
+});
+test('R08 one entry, two items alike: an answer for one does not undo the other', () => {
+  const r = id => ({id, k: 'e', a: 5e5, c: 'nha', w: 'tm', f: 'm', next: '2027-01-02', dd: 2, n: id}), T = nr => QF([qe(5e5, '2027-01-02', 'tm', {nr})], {rec: [r('a'), r('b')]}).twins.map(x => x.rec);
+  A.deepEqual(T(null), ['a']); A.deepEqual(T('a:2027-01-02'), ['b']); A.deepEqual(T('b:2027-01-02'), ['a']); A.deepEqual(T('a:2027-01-02 b:2027-01-02'), []);
+});
+test('R09 each late statement keeps its own day and amount', () => {
+  const two = [qe(3e6, '2026-10-05', 'the'), qe(1e6, '2026-11-05', 'the'), qe(5e5, '2026-12-05', 'the')], K = l => C.card(QW[3], l, Q1), L = l => K(l).lates.map(x => [x.d, x.a]);
+  A.deepEqual(L(two), [['2026-10-25', 3e6], ['2026-11-25', 1e6], ['2026-12-25', 5e5]]); A.equal(K(two).late, 45e5); A.equal(K(two).lateDue, '2026-10-25');
+  A.deepEqual(L([...two, qp(35e5, '2026-12-20')]), [['2026-11-25', 5e5], ['2026-12-25', 5e5]]); A.deepEqual(L([two[0], two[2]]), [['2026-10-25', 3e6], ['2026-12-25', 5e5]]); A.deepEqual(L([...two, qp(45e5, '2026-12-20')]), []);
+  const f = QF([...two, qp(4e6, '2027-01-08')]); A.equal(f.end, 55e5); A.deepEqual(slip(f), [['2026-10-25', '2027-01-08', 3e6], ['2026-11-25', '2027-01-08', 1e6]]);
+});

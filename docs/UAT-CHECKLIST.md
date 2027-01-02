@@ -2,6 +2,13 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14.2** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.2.
+- [ ] Mở TEST ở hai tab. Ghi ở tab này, tab kia thấy ngay. Khôi phục file ở một tab: cả hai tab cùng đổi.
+- [ ] Đang nợ Hoa 1.000.000, vay thêm 2.000.000 cho ngày mai, chọn "Không tính vào ví". Tài sản ròng hôm nay không đổi.
+- [ ] Thẻ có lần trả ghi trước: bấm Trả thẻ, số điền sẵn là phần còn lại.
+- [ ] Mở khoản định kỳ từ Tổng quan, đổi sang Thu rồi lưu: khoản định kỳ vẫn chờ ghi.
+
 **Riêng V2.14.1** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.1.
 - [ ] Có khoản định kỳ 500.000, tự ghi thêm một khoản giống hệt cùng ngày, ví, danh mục. Dự báo trừ 1.000.000 và hỏi "Có thể trùng". Chọn "Là một": còn trừ 500.000. Hoàn tác được.

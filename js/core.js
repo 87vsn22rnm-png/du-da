@@ -75,25 +75,27 @@ const APP = 'so-thu-chi'; /* never change: older versions look for it */
 const makeBackup = (docs, ver, when = new Date()) => JSON.stringify({app: APP, name: 'Dư Dả', v: 2, schema: SCHEMA, ver, at: when.toISOString(), n: countTx(docs), docs});
 const SECT = ['wallets', 'cats', 'rec', 'debts', 'close', 'assets', 'trips'];
 /* Reads a file of any version. Throws an Error whose message can be shown; returns warnings for what is odd but harmless. */
-function readBackup(text) {
+/* own: a copy this device made itself. It may hold an entry that was already faulty, which is shown and not counted; a file from outside with such an amount is refused. */
+function readBackup(text, own) {
   const stop = m => { throw new Error(m); };
   let o; try { o = JSON.parse(text); } catch { stop('File bị hỏng hoặc không phải bản sao lưu'); }
   if (!isObj(o) || o.app !== APP || !isObj(o.docs)) stop('File này không phải bản sao lưu của sổ');
   if ((o.schema || 1) > SCHEMA) stop('Bản sao lưu này từ phiên bản app mới hơn. Cập nhật app rồi thử lại');
-  let bad = 0; const okKey = k => /^[\w-]{1,64}$/.test(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+  let bad = 0; const wrong = [], okKey = k => /^[\w-]{1,64}$/.test(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
   for (const [id, d] of Object.entries(o.docs)) {
     if (!isObj(d) || !(id === 'cfg' || /^t\d{4}-(0[1-9]|1[0-2])$/.test(id))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì');
     if (id === 'cfg') {
       for (const s of SECT) if (d[s] != null) { if (!isObj(d[s])) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); for (const [k, v] of Object.entries(d[s])) if (!okKey(k) || !(v === null || isObj(v))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); }
       for (const w of Object.values(d.wallets || {})) if (w && (!Number.isFinite(w.o ?? 0) || !['cash', 'bank', 'app', 'credit', 'saving'].includes(w.t))) stop('Thông tin ví trong file không hợp lệ');
-      for (const r of Object.values(d.rec || {})) if (r && (!okDate(r.next) || !Number.isFinite(r.a))) stop('Khoản định kỳ trong file không hợp lệ');
-      for (const x of Object.values(d.debts || {})) if (x && (!Number.isFinite(x.a) || (x.dir !== 'lend' && x.dir !== 'borrow'))) stop('Khoản vay nợ trong file không hợp lệ');
+      for (const r of Object.values(d.rec || {})) if (r && (!okDate(r.next) || !Number.isFinite(r.a) || r.a < 0)) stop('Khoản định kỳ trong file không hợp lệ');
+      for (const x of Object.values(d.debts || {})) if (x && (!Number.isFinite(x.a) || x.a < 0 || (x.dir !== 'lend' && x.dir !== 'borrow'))) stop('Khoản vay nợ trong file không hợp lệ');
       for (const x of Object.values(d.assets || {})) if (x && (!(Number.isFinite(x.p) && x.p >= 0) || !(x.q == null || (Number.isFinite(x.q) && x.q >= 0)))) stop('Tài sản trong file không hợp lệ');
       if (d.jars != null && (!isObj(d.jars) || ['l', 'v', 'c', 'x', 'm'].some(k => d.jars[k] != null && (!isObj(d.jars[k]) || !Object.keys(d.jars[k]).every(okKey))))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì');
       if (d.bud != null && !isObj(d.bud) || d.set != null && !isObj(d.set)) stop('File sao lưu sai cấu trúc, chưa khôi phục gì');
       const st = d.set?.start; if (st != null && !(Number.isInteger(st) && st > 0 && st < 29)) stop('Cài đặt trong file không hợp lệ');
-    } else { if (!isObj(d.tx || {})) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); for (const [k, t] of Object.entries(d.tx || {})) { if (!okKey(k) || !(t === null || isObj(t))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); if (t && !usable(t)) bad++; } }
+    } else { if (!isObj(d.tx || {})) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); for (const [k, t] of Object.entries(d.tx || {})) { if (!okKey(k) || !(t === null || isObj(t))) stop('File sao lưu sai cấu trúc, chưa khôi phục gì'); if (t && !usable(t)) bad++; if (t && !own && !(typeof t.a === 'number' && okAmount(t.a) && ['ca', 'cr'].every(k => t[k] == null || (Number.isFinite(t[k]) && t[k] > 0)))) wrong.push(okDate(t.d) ? t.d : id.slice(1)); } }
   }
+  if (wrong.length) stop(`File có ${wrong.length} giao dịch có số tiền không hợp lệ, khoản đầu tiên ở ${wrong[0].split('-').reverse().join('/')}. Chưa khôi phục gì, sổ đang có vẫn nguyên`);
   const n = countTx(o.docs), c = o.docs.cfg || {};
   if (typeof o.n === 'number' && o.n !== n) stop(`File thiếu dữ liệu: ghi là ${o.n} khoản nhưng chỉ có ${n}`);
   if (!n && !o.docs.cfg) stop('File sao lưu không có số liệu');
@@ -198,7 +200,7 @@ const stmtOf = (w, d) => { const s = onDay(d.slice(0, 7), w.st); return s >= d ?
 const dueOf = (w, stmt) => { const d = onDay(stmt.slice(0, 7), w.pd); return d > stmt ? d : onDay(addM(stmt.slice(0, 7), 1), w.pd); };
 /* Worked out from the ledger, so an estimate: bank fees and interest are not in it unless they were entered.
    debt, extra: owed now, or paid too much. bill: still to pay of the latest statement and everything before it, due on `due`.
-   late: the part of it whose day has passed, lateDue: the first such day. A payment always settles the oldest statement first, and nothing is taken as paid because a new period began.
+   late: the part of it whose day has passed, lateDue: the first such day, lates: each such period, {d day, a}, oldest first. A payment always settles the oldest statement first, and nothing is taken as paid because a new period began.
    Periods from before the card was in the ledger are not known, so they are never called late. */
 function card(w, txs, today) {
   const own = txs.filter(t => t.d <= today && (t.w === w.id || t.to === w.id)), now = balances([w], own)[w.id], debt = Math.max(0, -now), r = {debt, extra: Math.max(0, now), left: w.lim ? w.lim - debt : null, bill: null, stmt: null, due: null, late: 0, lateDue: null};
@@ -206,11 +208,13 @@ function card(w, txs, today) {
   const paidIn = t => (t.k === 't' && t.to === w.id) || (t.k === 'i' && t.w === w.id) || (t.k === 'x' && t.w === w.id && t.o > 0);
   const open = s => { const at = -balances([w], own, s)[w.id]; let pay = 0, back = 0; for (const t of own) if (t.d > s && paidIn(t)) t.k === 'i' ? back += t.a : pay += t.a; return {at: Math.max(0, at), pay, back, a: Math.min(debt, Math.max(0, at - pay - back))}; };
   const ym = today.slice(0, 7), here = onDay(ym, w.st), back = k => onDay(addM(here <= today ? ym : addM(ym, -1), -k), w.st), stmt = back(0), due = dueOf(w, stmt), cur = open(stmt);
-  const from = [w.s > 1e12 ? iso(new Date(w.s)) : '', ...own.map(t => t.d)].filter(Boolean).sort()[0]; let late = 0, lateDue = null, prev = 0;
-  for (let k = 0; from && k < 36; k++) { const s = back(k); if (s < from) break; const a = k ? open(s).a : cur.a; if (!a) break; if (k === 1) prev = a; const d = dueOf(w, s); if (d < today) { late ||= a; lateDue = d; } }
+  const from = [w.s > 1e12 ? iso(new Date(w.s)) : '', ...own.map(t => t.d)].filter(Boolean).sort()[0]; let prev = 0; const run = [];
+  for (let k = 0; from && k < 36; k++) { const s = back(k); if (s < from) break; const a = k ? open(s).a : cur.a; if (!a) break; if (k === 1) prev = a; const d = dueOf(w, s); if (d < today) run.push({d, a}); }
+  /* run: owed up to and with each statement, newest first; the step from one to the next is that period's own part */
+  const lates = run.map((x, i) => ({d: x.d, a: x.a - (run[i + 1]?.a || 0)})).filter(x => x.a > 0).reverse(), late = run[0]?.a || 0, lateDue = lates[0]?.d || null;
   /* money owed since before the ledger knew this card: when it was due is not known, so it waits for the next statement */
   if (due < today && !late) cur.a = 0;
-  return {...r, stmt, due, bill: cur.a, late, lateDue, prev, billed: cur.at, pay: cur.pay, back: cur.back, next: stmtOf(w, addD(stmt, 1)), nextDue: dueOf(w, stmtOf(w, addD(stmt, 1)))};
+  return {...r, stmt, due, bill: cur.a, late, lateDue, lates, prev, billed: cur.at, pay: cur.pay, back: cur.back, next: stmtOf(w, addD(stmt, 1)), nextDue: dueOf(w, stmtOf(w, addD(stmt, 1)))};
 }
 
 /* ---------- cash ahead ---------- */
@@ -243,6 +247,8 @@ function forecast(c) {
   const keep = (r, name, kind, id) => { for (const [t, v] of r.back) back.set(t, (back.get(t) || 0) + v); for (const x of r.slips) slips.push({...x, name, kind, id}); };
   for (const d of c.debts) {
     const mine = d.id == null ? [] : later.filter(t => t.k === 'x' && !t.v && t.b === d.id), pay = d.dir === 'lend' ? 1 : -1, own = d.id == null || d.a == null ? d.left : owedAt(d, c.txs, c.today); if (!d.due) continue;
+    /* a loan entered for later with no entry of its own, as when it went into no wallet, starts on its own day */
+    const o = -pay, bare = d.id != null && d.a != null && (d.d || '') > c.today ? Math.max(0, d.a - c.txs.reduce((s, t) => s + (t.k === 'x' && !t.v && t.b === d.id && t.o === o ? t.a : 0), 0)) : 0; if (bare) mine.push({d: d.d, a: bare, o});
     if (d.dir !== 'lend') {
       /* what is borrowed later is due on the same day; once that day has passed there is no day to count it on */
       const more = mine.filter(t => t.o !== pay && t.d <= d.due).map(t => ({d: t.d, a: t.a, due: d.due})), r = settle(c.today, end, [{d: d.due, a: own}], [...more, ...mine.filter(t => t.o === pay).map(t => ({d: t.d, a: t.a, pay: 1, cash: cash.has(t.w) || !!bills[t.w], t}))]);
@@ -259,14 +265,14 @@ function forecast(c) {
     const w = by[r.w], onCard = w && w.t === 'credit' && !w.x; if (w && !onCard && !cash.has(w.id)) { skip.hidden++; continue; } if (onCard && !bills[w.id]) continue;
     for (let x = r, i = 0; x.next <= end && i < 400; x = {...x, next: advance(x)}, i++) {
       const key = `${r.id}:${x.next}`; if (done.has(key)) continue;
-      const t = loose.find(t => !used.has(t) && t.d === x.next && t.k === r.k && t.a === r.a && t.c === r.c && t.w === r.w && t.nr !== key); if (t) { used.add(t); twins.push({key, rec: r.id, t: t.id, d: x.next, a: r.a, k: r.k, name: r.n, note: t.n}); }
+      const t = loose.find(t => !used.has(t) && t.d === x.next && t.k === r.k && t.a === r.a && t.c === r.c && t.w === r.w && !(t.nr || '').split(' ').includes(key)); if (t) { used.add(t); twins.push({key, rec: r.id, t: t.id, d: x.next, a: r.a, k: r.k, name: r.n, note: t.n}); }
       const d = x.next < c.today ? c.today : x.next;
       if (!onCard) add(x.next, r.k === 'i' ? r.a : -r.a, r.n, 'rec'); else if (r.k === 'i') bills[w.id].l.push({d, a: r.a, pay: 1}); else charge(w.id, d, r.a);
     }
   }
   for (const {k, l, owed, ...b} of Object.values(bills)) {
     const late = k.late || 0, rest = (k.debt || 0) - (k.bill || 0), set = k.st && k.pd; if (b.loose || (!set && rest > 0)) skip.cards.push(k.n);
-    if (late) owed.push({d: k.lateDue, a: late}); if (k.bill > late && k.due) owed.push({d: k.due, a: k.bill - late}); if (set && rest > 0) owed.push({d: dueDay(k, k.stmt ? addD(k.stmt, 1) : c.today), a: rest});
+    if (late) owed.push(...(k.lates || [{d: k.lateDue, a: late}])); if (k.bill > late && k.due) owed.push({d: k.due, a: k.bill - late}); if (set && rest > 0) owed.push({d: dueDay(k, k.stmt ? addD(k.stmt, 1) : c.today), a: rest});
     const r = settle(c.today, end, owed, l, k.extra || 0); for (const x of r.pays) add(x.d, -x.a, k.n, 'card'); keep(r, k.n, 'card', k.id);
   }
   for (const t of later) { const a = flow(t, id => cash.has(id)); add(t.d, a < 0 ? Math.min(0, a + (back.get(t) || 0)) : a, t.n || 'Khoản đã ghi trước', 'tx'); }
@@ -277,10 +283,12 @@ function forecast(c) {
 }
 /* Everyday spending per day, from up to twelve full weeks ending yesterday, without the dearest and the cheapest week.
    Left out: what a recurring item stands for, as the forecast already has it. null until four full weeks are on record. */
+/* nr: the periods, item:day, that the person said this entry is not; one entry can look like several items */
+const notRec = (t, id) => (t.nr || '').split(' ').some(k => k.startsWith(id + ':'));
 function dailySpend(txs, rec, wallets, today) {
   const on = new Set(wallets.filter(w => !w.x && w.t !== 'saving').map(w => w.id)), e = txs.filter(t => t.k === 'e' && t.d < today && on.has(t.w)); if (!e.length) return null;
   const first = e.reduce((a, t) => t.d < a ? t.d : a, today), weeks = Math.min(12, Math.floor(days(first, today) / 7)); if (weeks < 4) return null;
-  const fixed = rec.filter(r => r.k === 'e'), is = t => t.r || fixed.some(r => r.c === t.c && (r.a === t.a || (r.n && plain(r.n) === plain(t.n)))), sum = Array(weeks).fill(0);
+  const fixed = rec.filter(r => r.k === 'e'), is = t => t.r || fixed.some(r => !notRec(t, r.id) && r.c === t.c && (r.a === t.a || (r.n && plain(r.n) === plain(t.n)))), sum = Array(weeks).fill(0);
   for (const t of e) { const k = Math.floor((days(t.d, today) - 1) / 7); if (k < weeks && !is(t)) sum[k] += t.a; }
   const mid = sum.sort((a, b) => a - b).slice(1, -1); return {a: Math.round(mid.reduce((s, x) => s + x, 0) / mid.length / 7000) * 1000, weeks};
 }

@@ -30,6 +30,14 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14.2
+Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2.
+
+- `nr` chứa được nhiều kỳ, cách nhau bằng dấu cách. Giá trị một kỳ của 2.14.1 vẫn đọc được. Bản 2.14.1 đọc giá trị nhiều kỳ thì chỉ hỏi trùng lại, số dư không đổi.
+- Khoản vay cho ngày tới, không tính vào ví, nay có giao dịch riêng (`k: x`, `w` trống). Bản cũ đọc được dạng này.
+- Khoản vay thêm cho ngày tới đã ghi bằng bản trước chỉ cộng vào tổng nợ, không lưu ngày. App không đoán ngày đó. Cần đúng thì sửa lại số nợ rồi ghi lại lần vay thêm.
+- Giao dịch sai đã có sẵn trong máy được giữ nguyên và hiện ở "Kiểm tra dữ liệu". Bản lưu tự động của máy vẫn mở được kể cả khi có khoản sai. Chỉ file từ ngoài vào bị kiểm tra chặt.
+
 ## V2.14.1
 Không có bước chuyển đổi. Giao dịch có thêm `nr` dạng `mã:ngày`: người dùng đã xác nhận khoản này không phải kỳ định kỳ đó. Chọn "Là một" thì ghi `r` như khi ghi từ khoản định kỳ. Bản cũ hơn bỏ qua `nr`.
 

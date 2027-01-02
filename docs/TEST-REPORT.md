@@ -1,5 +1,10 @@
 # Báo cáo kiểm thử
 
+## 2.14.2
+57/57 test tính toán (52 cũ, 5 mới), 151/151 test trên app (135 cũ, 16 mới). Bảng Expected, Actual: [V2.14.2-REPORT.md](V2.14.2-REPORT.md).
+
+iPhone thật, Safari, Android thật, Claude DB với máy chủ thật: NOT TESTED.
+
 ## 2.14.1
 52/52 test tính toán, 135/135 test trên app. Bảng Expected, Actual: [V2.14.1-REPORT.md](V2.14.1-REPORT.md).
 

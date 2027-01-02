@@ -50,3 +50,7 @@
 | 46 | Dự báo coi nợ và thẻ được trả đúng ngày đến hạn, kể cả khi lần trả được ghi cho ngày sau đó. | Có cảnh báo trễ hạn. Sửa ngày trả nếu đã đổi kế hoạch |
 | 47 | Trả thẻ từ ví đang ẩn sau ngày đến hạn: dự báo vẫn trừ tiền khả dụng vào ngày đến hạn. | Ghi lần trả trước hạn, hoặc hiện lại ví |
 | 48 | Khi trình duyệt không cho giữ bản cũ, app báo nhưng vẫn cho ghi tiếp, vì bản này không đổi cấu trúc sổ. | Sao lưu ra file |
+| 49 | Khoản vay thêm cho ngày tới, không vào ví, ghi bằng bản trước 2.14.2 đã cộng thẳng vào nợ hôm nay vì không lưu ngày. App không tự sửa. | Sửa số nợ rồi ghi lại lần vay thêm |
+| 50 | Vay thêm sau ngày hẹn cũ mà không đặt ngày hẹn mới: dự báo không có ngày để trừ phần thêm. | Đặt ngày hẹn mới khi vay thêm |
+| 51 | Hai cửa sổ ghi cách nhau vài mili giây: trình duyệt không cho khóa tuyệt đối `localStorage`. Khôi phục và nhập file có chờ và so lại, khoản ghi tay thì chỉ so lại. | Không ghi ở hai cửa sổ cùng một lúc |
+| 52 | Trình duyệt không có Web Locks (Safari trước 15.4): hai lần khôi phục cùng lúc chỉ được chặn bằng so lại. | Khôi phục ở một cửa sổ |

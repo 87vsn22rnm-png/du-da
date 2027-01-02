@@ -1,5 +1,21 @@
 # Các phiên bản
 
+## 2.14.2 (bản TEST, chờ đánh giá lại và duyệt)
+**An toàn dữ liệu**
+- Khôi phục hoặc nhập CSV trong khi cửa sổ khác đang ghi: app dừng, báo, không ghi đè. Hai cửa sổ cùng khôi phục thì chỉ một cửa sổ được thực hiện.
+- File sao lưu có số tiền giao dịch âm, bằng 0, lẻ, quá lớn hoặc không phải số bị từ chối, kèm số khoản lỗi và ngày của khoản đầu tiên.
+- Sổ cũ rỗng không còn bị khóa ghi khi mở bản mới.
+
+**Số liệu**
+- Vay thêm hoặc cho vay thêm ghi cho ngày tới, không tính vào ví, chỉ vào tài sản ròng khi đến ngày.
+- Chưa đến ngày vay thì chưa ghi trả được ở ngày hôm nay.
+- Dự báo tính cả khoản vay tương lai không vào ví, theo ngày hẹn.
+- Chi hằng ngày tính cả khoản đã trả lời "Khác nhau".
+- Nút trả thẻ điền số còn lại sau các lần trả và tiền hoàn đã ghi trước. Đã ghi đủ thì để trống và nhắc.
+- Thẻ quá hạn nhiều kỳ: mỗi kỳ giữ đúng hạn và số tiền riêng.
+- Đổi loại giao dịch thì bỏ liên kết định kỳ và mở lại kỳ đó. Hoàn tác được.
+- Câu hỏi trùng nhớ mọi lần trả lời, không hỏi qua lại giữa hai khoản định kỳ giống nhau.
+
 ## 2.14.1 (bản TEST, chờ đánh giá lại và duyệt)
 **Dự báo**
 - Khoản tự ghi chỉ được coi là khoản định kỳ khi có liên kết với đúng kỳ đó. Khoản chỉ giống ngày, ví, danh mục và số tiền thì tính cả hai và hỏi: là một hay khác nhau.

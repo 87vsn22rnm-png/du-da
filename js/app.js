@@ -1,5 +1,5 @@
 const {html, render, useEffect, useRef, useState} = htmPreact;
-const VER = '2.14.1', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
+const VER = '2.14.2', NAME = 'Dư Dả', SLOGAN = 'Hiểu tiền. Sống dư dả.', FILE = 'du-da';
 const root = document.getElementById('app');
 
 /* ---------- dates (always local) and money ---------- */
@@ -166,7 +166,6 @@ async function boot() {
 async function keepOld(docs) {
   L.bare = false;
   try { if (Core.hasData(docs)) await box.snap('may', docs, 'update', Core.countTx(docs), {pref: ls.get('sotc-xem')}); if (!ls.set('sotc-ver', VER)) throw new Error('not noted'); } catch { L.bare = L.copyFail = true; }
-  L.guard = null; if (L.bare) change();
 }
 /* A ledger that cannot be read is never treated as an empty one. */
 async function openLocal() {
@@ -174,23 +173,33 @@ async function openLocal() {
   try { raw = ls.raw('sotc-may'); } catch { L.fail = 'disk'; }
   if (raw !== null) try { docs = JSON.parse(raw); if (!isObj(docs)) docs = null; } catch {}
   if (docs) {
-    L.docs = docs; L.raw = raw; L.mode = 'local'; if (ls.get('sotc-ver') !== VER) L.guard = keepOld(docs); change(); await L.guard;
+    L.docs = docs; L.raw = raw; L.mode = 'local'; if (ls.get('sotc-ver') !== VER) L.guard = keepOld(docs); change(); await L.guard; L.guard = null; if (L.bare) change();
     return mirror();
   }
   let copy = null; try { copy = await box.getCopy('may'); } catch {}
   if (raw === null && !(copy && Core.hasData(copy.docs))) { L.docs = {}; L.raw = null; L.mode = 'local'; return change(); }
   L.raw = raw; L.copy = copy; L.mode = 'broken'; change();
 }
+/* One window at a time. What another window has just written to localStorage arrives a few ms late, so wait a moment before trusting what is read. */
+const alone = f => navigator.locks?.request ? navigator.locks.request(ls.key('sotc-may'), f) : f();
+const calm = () => new Promise(ok => setTimeout(ok, 150));
 /* Puts a whole ledger in place of the present one, after a safety copy of the present one. Returns '' or what went wrong. */
 async function replaceAll(docs, reason) {
   if (S.demo) S.demo = null;
   await L.guard;
-  const now = live(), n = Core.countTx(now);
+  /* was: the ledger the safety copy is made of. If it is no longer the one there when the copy is done, another window wrote in between, and nothing is replaced */
+  const now = live(), was = JSON.stringify(now), seen = L.raw;
+  return alone(() => swapIn(docs, reason, now, was, seen));
+}
+async function swapIn(docs, reason, now, was, seen) {
+  const n = Core.countTx(now), moved = () => JSON.stringify(live()) !== was;
   if (L.mode === 'broken') { if (L.raw) try { await box.snap('may', {raw: L.raw}, 'broken', 0); } catch {} }
   else if (Object.keys(now).length) try { await box.snap(who(), now, reason, n); } catch { if (Date.now() - (ls.get('sotc-luu') || 0) > 36e5) return 'Chưa tạo được bản giữ lại của sổ hiện tại nên chưa thay. Bấm Sao lưu ngay trước, rồi thử lại.'; }
+  await calm();
+  if (moved()) return MSG.other;
   if (L.mode === 'cloud') return commit(diffDocs(live(), docs)) ? '' : L.err;
   let raw = null; try { raw = ls.raw('sotc-may'); } catch {}
-  if (raw !== L.raw) { reload(raw); return MSG.other; }
+  if (raw !== seen) { reload(raw); return MSG.other; }
   const str = JSON.stringify(docs);
   try { ls.put('sotc-may', str); } catch (e) { return MSG[why(e)]; }
   L.docs = docs; L.raw = str; L.mode = 'local'; L.fail = ''; change(); mirror(); return '';
@@ -269,8 +278,9 @@ function derive() {
   D.lab = new Map(); for (const t of D.tx) if (t.l) { const o = D.lab.get(t.l) || D.lab.set(t.l, {n: t.l, l: []}).get(t.l); o.l.push(t); }
   D.cards = D.wal.filter(w => w.t === 'credit' && !w.x).map(w => {
     /* plan: payments entered ahead. What they cover by the due day is no longer coming up; what is late stays late until it is paid */
-    const k = {...w, ...Core.card(w, D.now, T)}, plan = D.later.filter(t => t.k === 't' && t.to === w.id).sort((a, b) => a.d < b.d ? -1 : 1), by = plan.reduce((s, t) => s + (k.due && t.d <= k.due ? t.a : 0), 0);
-    return {...k, plan, soon: Math.max(0, (k.bill || 0) - Math.max(k.late, by)), slip: plan.find(t => k.late || t.d > k.due)?.d || ''};
+    const k = {...w, ...Core.card(w, D.now, T)}, plan = D.later.filter(t => t.k === 't' && t.to === w.id).sort((a, b) => a.d < b.d ? -1 : 1), sum = f => D.later.reduce((s, t) => s + (f(t) ? Math.max(0, Core.flow(t, id => id === w.id)) : 0), 0), by = sum(t => k.due && t.d <= k.due), all = sum(t => t.k === 't' || (k.due && t.d <= k.due));
+    /* rest: what a payment made now still has to cover, after every payment entered ahead */
+    return {...k, plan, all, rest: Math.max(0, (k.bill || k.debt) - all), soon: Math.max(0, (k.bill || 0) - Math.max(k.late, by)), slip: plan.find(t => k.late || t.d > k.due)?.d || ''};
   });
   applySize();
 }
@@ -354,8 +364,11 @@ function saveTx() {
   /* what was recorded with a foreign repayment stays in its wallet and day */
   if (d?.cu) for (const x of interestOf(old)) if (x.w !== t.w || x.d !== t.d) { const y = {...x, w: t.w, d: t.d}, far = month(x.d) !== month(y.d); ops.push(...(far ? [delOp(x)] : []), putOp(y)); undo.push(...(far ? [delOp(y)] : []), putOp(x)); }
   if (old && month(old.d) !== month(t.d)) { ops.push([month(old.d), {tx: {[t.id]: null}}]); undo.push([month(t.d), {tx: {[t.id]: null}}]); }
-  const r = f.rec && D.rec.find(r => r.id === f.rec);
-  if (f.rec) { const key = `${f.rec}:${f.recDue}`; if (!r || r.next !== f.recDue || D.tx.some(x => x.r === key)) return bad('Kỳ này đã được ghi rồi, không ghi lần nữa.'); t.r = key; }
+  /* an entry of another kind is not the recurring item any more: no link, and its period is open again */
+  const item = f.rec && D.rec.find(r => r.id === f.rec), r = item?.k === f.k && item;
+  if (f.rec && !item) return bad('Khoản định kỳ này vừa bị xóa ở nơi khác. Đóng lại rồi ghi như khoản thường.');
+  if (old && old.k !== t.k) { t.nr = null; if (t.r) { t.r = null; const o = openAgain(old); ops.push(...o[0]); undo.push(...o[1]); } }
+  if (r) { const key = `${f.rec}:${f.recDue}`; if (r.next !== f.recDue || D.tx.some(x => x.r === key)) return bad('Kỳ này đã được ghi rồi, không ghi lần nữa.'); t.r = key; }
   ops.push([month(t.d), {tx: {[t.id]: pack(t, !!old)}}]);
   undo.push(old ? [month(old.d), {tx: {[t.id]: pack(old, true)}}] : [month(t.d), {tx: {[t.id]: null}}]);
   parts.forEach((x, i) => { const id = uid() + i; ops.push([month(t.d), {tx: {[id]: pack({...t, a: x.a, c: x.c, ...(f.cu ? {ca: r2(x.a / f.cr)} : {}), r: null, nr: null, g: null, s: t.s + i + 1})}}]); undo.push([month(t.d), {tx: {[id]: null}}]); });
@@ -378,6 +391,7 @@ function saveLoan(f) {
   let msg;
   if (M.pay) {
     const d = debt(f.b); if (!d || !d.left || d.dir !== M.dir) return bad(lend ? 'Chọn người trả bên dưới' : 'Chọn người cần trả bên dưới');
+    if (on <= today() && payOf(f, d).a > d.own) return bad(d.own ? `Đến hôm nay chỉ còn nợ ${vnd(d.own)}, phần còn lại ghi cho ngày tới` : 'Hôm nay chưa còn nợ, khoản vay này ghi cho ngày tới');
     const {a, ca, over, rate} = payOf(f, d), left = d.left - a, gain = lend === over > 0;
     const g = put({k: 'x', a, w: f.w, n, b: d.id, o: M.o, p: d.who, ...(d.cu ? {cu: d.cu, ca, cr: a / ca} : f.cu ? {cu: f.cu, ca: r2(a / f.cr), cr: f.cr} : {})});
     if (over) put({k: gain ? 'i' : 'e', g, a: Math.abs(over), c: gain ? 'lai' : lend ? 'khac' : 'laivay', w: f.w, n: rate || gain !== lend ? fxNote(d.who) : lend ? `Lãi từ ${d.who}` : `Lãi trả ${d.who}`});
@@ -387,7 +401,8 @@ function saveLoan(f) {
     const old = !f.sep && sameDebt(M.dir, who, f.cu), id = old ? old.id : uid(), cf = f.cu ? old ? [{ca: r2(old.ca + f.ca)}, {ca: old.ca}] : [{cu: f.cu, ca: f.ca}] : [];
     ops.push(cfgOp({debts: {[id]: old ? {a: old.a + f.a, due: f.due || old.due || null, ...cf[0]} : {dir: M.dir, who, a: f.a, d: on, due: f.due || null, s: Date.now(), ...cf[0]}}}));
     undo.push(['cfg', {debts: {[id]: old ? {a: old.a, due: old.due || null, ...cf[1]} : null}}]);
-    if (f.w) put({k: 'x', a: f.a, w: f.w, n, b: id, o: M.o, p: old ? old.who : who, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {})});
+    /* a loan for a later day always gets an entry, with no wallet if none was chosen: the debt alone could not say which part has not started yet */
+    if (f.w || on > today()) put({k: 'x', a: f.a, w: f.w, n, b: id, o: M.o, p: old ? old.who : who, ...(f.cu ? {cu: f.cu, ca: f.ca, cr: f.cr} : {})});
     const name = old ? old.who : who;
     msg = `${lend ? `Đã ghi cho ${name} vay` : `Đã ghi vay của ${name}`} ${amtF(f)}.${old ? ` Tổng còn nợ ${f.cu ? curF(r2(old.cl + f.ca), f.cu) : vnd(old.left + f.a)}.` : ''}`;
   }
@@ -396,10 +411,12 @@ function saveLoan(f) {
 /* Deleting an entry. A loan's own entry takes its amount off the debt, and the debt goes with it when nothing is left. */
 /* the next period with no entry of its own yet */
 const nextOpen = r => { const has = new Set(D.tx.map(t => t.r).filter(Boolean)); let n = advance(r); for (let i = 0; i < 400 && has.has(`${r.id}:${n}`); i++) n = advance({...r, next: n}); return n; };
+/* [ops, undo] that open the period an entry was the record of, if it is the latest one */
+const openAgain = t => { const [rid, on] = (t.r || '').split(':'), r = D.rec.find(r => r.id === rid); return r && r.next > on && r.next === nextOpen({...r, next: on}) ? [[['cfg', {rec: {[r.id]: {next: on}}}]], [['cfg', {rec: {[r.id]: {next: r.next}}}]]] : [[], []]; };
 /* an entry that looks like a recurring period: one and the same, or two */
 function pairRec(x, one) {
   const t = D.tx.find(t => t.id === x.t), r = D.rec.find(r => r.id === x.rec); if (!t || !r) return;
-  const p = one ? {r: x.key, nr: null} : {nr: x.key}, ops = [[month(t.d), {tx: {[t.id]: p}}]], undo = [[month(t.d), {tx: {[t.id]: {r: t.r || null, nr: t.nr || null}}}]];
+  const p = one ? {r: x.key, nr: null} : {nr: [...new Set([...(t.nr || '').split(' ').filter(Boolean), x.key])].join(' ')}, ops = [[month(t.d), {tx: {[t.id]: p}}]], undo = [[month(t.d), {tx: {[t.id]: {r: t.r || null, nr: t.nr || null}}}]];
   if (one && r.next === x.d) { ops.push(['cfg', {rec: {[r.id]: {next: nextOpen(r)}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
   commit(ops) ? say(one ? `Đã gắn với khoản định kỳ ${x.name}, chỉ tính một lần.` : 'Đã giữ thành hai khoản khác nhau.', undo) : say(L.err);
 }
@@ -413,8 +430,7 @@ function dropTx() {
     undo.unshift(['cfg', {debts: {[d.id]: a > 0 ? {a: d.a, ...(d.cu ? {ca: d.ca} : {})} : strip(d)}}]); ops.push(['cfg', {debts: {[d.id]: a > 0 ? {a, ...(d.cu ? {ca: r2(d.ca - (t.ca || 0))} : {})} : null}}]);
   }
   /* the period a recurring item was recorded for is open again, if it is the latest one */
-  const [rid, on] = (t.r || '').split(':'), r = D.rec.find(r => r.id === rid);
-  if (r && r.next > on && r.next === nextOpen({...r, next: on})) { ops.push(['cfg', {rec: {[r.id]: {next: on}}}]); undo.push(['cfg', {rec: {[r.id]: {next: r.next}}}]); }
+  const o = openAgain(t); ops.push(...o[0]); undo.push(...o[1]);
   if (!done(ops)) return;
   if (top()?.t === 'debt' && !debt(top().f.id)) pop();
   say(`Đã xóa ${name}${all.length > 1 ? ' và tiền lãi đi kèm' : ''}.`, undo);
@@ -520,7 +536,7 @@ function Home() {
 /* everything with a due day within n days, late ones included */
 const dues = n => [...D.rec.filter(r => !r.off).map(r => ({d: r.next, a: r.a, name: r.n || cat(r.c).n, i: cat(r.c).i, c: cat(r.c).c, on: () => payRec(r)})),
   ...D.debts.filter(x => x.need && x.due).map(x => ({d: x.due, a: x.need, slip: x.slip, name: x.dir === 'lend' ? `Thu nợ ${x.who}` : `Trả nợ ${x.who}`, i: x.dir === 'lend' ? LM.collect.i : LM.repay.i, c: x.dir === 'lend' ? 0 : 1, ...(x.slip ? {do: 'Xem', on: () => push('debt', {id: x.id})} : {on: () => payDebt(x)})})),
-  ...D.cards.flatMap(k => [k.late > 0 && [k.lateDue, k.late], k.soon > 0 && [k.due, k.soon]].filter(Boolean).map(([d, a]) => ({d, a, slip: k.slip, name: `Trả thẻ ${k.n}`, i: 'credit-card', c: 1, ...(k.slip ? {do: 'Xem', on: () => push('card', {id: k.id})} : {on: () => payCard(k)})})))].filter(x => days(today(), x.d) <= n).sort((a, b) => a.d < b.d ? -1 : 1);
+  ...D.cards.flatMap(k => [...(k.lates || []).map(x => [x.d, x.a]), k.soon > 0 && [k.due, k.soon]].filter(Boolean).map(([d, a]) => ({d, a, slip: k.slip, name: `Trả thẻ ${k.n}`, i: 'credit-card', c: 1, ...(k.slip ? {do: 'Xem', on: () => push('card', {id: k.id})} : {on: () => payCard(k)})})))].filter(x => days(today(), x.d) <= n).sort((a, b) => a.d < b.d ? -1 : 1);
 const findings = () => { const ym = cur(), b = before(ym), had = m => { const l = listOf(m); return l.length ? total(l) : null; }; return Core.insights({now: listOf(ym).filter(t => t.d <= today()), prev: b.all, same: b.part ? 'cùng kỳ tháng trước' : 'tháng trước', name: id => cat(id).n, limits: Object.fromEntries(Object.entries(D.bud.c).filter(([id]) => D.cats[id])), dueSoon: dues(7).length, last: had(addM(ym, -1)), last2: had(addM(ym, -2))}); };
 /* what others owe me and what I owe, with the two ways to add to them */
 const Loans = ({on}) => html`<div class="two"><button type="button" class="zone" disabled=${!on} style="opacity:1" onClick=${on}><span class="dim">Phải thu</span><${Fig} two n=${owed('lend')} /></button><button type="button" class="zone" disabled=${!on} style="opacity:1" onClick=${on}><span class="dim">Phải trả</span><${Fig} two n=${owed('borrow')} /></button>
@@ -885,13 +901,13 @@ const LoanWho = ({f, typing}) => {
 };
 const LoanDue = ({f}) => html`<div class="det" style=${`grid-template-columns:minmax(0,1fr)${f.due ? ' auto' : ''}`}><label class="chip"><${Ic} n="r-calendar-check" /><span>${f.due ? `Hẹn trả ${dm(f.due)}` : 'Hẹn trả ngày nào, nếu có'}</span><${Ic} n="b-caret-down" c="cd" /><input id="tx-due" type="date" aria-label="Hẹn trả ngày" value=${f.due} onChange=${e => setF({due: e.target.value})} /></label>${f.due && html`<button type="button" class="chip" aria-label="Bỏ ngày hẹn trả" onClick=${() => setF({due: ''})}><${Ic} n="b-x" /></button>`}</div>`;
 const DAYS = [['', 'Chưa đặt'], ...Array.from({length: 31}, (_, i) => [String(i + 1), `Ngày ${i + 1}`])];
-const payCard = k => { const from = D.cash.find(w => w.t === 'bank' && !w.x) || D.cash.find(w => w.t !== 'credit' && !w.x); openTx({k: 't', w: from?.id || '', to: k.id, a: k.bill || k.debt, n: `Trả thẻ ${k.n}`.slice(0, 80)}); };
+const payCard = k => { const from = D.cash.find(w => w.t === 'bank' && !w.x) || D.cash.find(w => w.t !== 'credit' && !w.x); openTx({k: 't', w: from?.id || '', to: k.id, a: k.rest, n: `Trả thẻ ${k.n}`.slice(0, 80), ...(k.rest || !k.all ? {} : {err: 'Số phải trả đã được ghi trước đủ. Muốn trả sớm thì mở khoản ghi trước và đổi ngày.'})}); };
 /* thẻ tín dụng */
 X.card = ({f}) => {
   const k = D.cards.find(k => k.id === f.id); if (!k) return html`<${Sheet} t="Thẻ tín dụng"><p>Thẻ này đã ẩn hoặc xóa.</p><//>`;
   return html`<${Sheet} t=${k.n} right="Sửa" onRight=${() => editWal(k)} foot=${k.debt > 0 && html`<${Save} t="Trả thẻ" on=${() => payCard(k)} />`}>
     <div class="zone"><span class="dim">${k.extra ? 'Thẻ đang dư tiền' : 'Dư nợ hiện tại'}</span><${Fig} n=${k.extra || k.debt} />${k.extra > 0 && html`<span>Đã trả nhiều hơn số nợ. Lần mua tới được trừ vào đây trước.</span>`}${k.lim > 0 && html`<${Meter} v=${k.debt} max=${k.lim} cls=${lvl(k.debt, k.lim)} /><span>${k.left >= 0 ? `Còn dùng được ${vnd(k.left)}` : `Vượt hạn mức ${vnd(-k.left)}`}</span>`}</div>
-    ${k.late > 0 && html`<div class="zone" style="margin-top:12px"><b class="cout">Quá hạn ${vnd(k.late)}</b><p>Hạn trả là ${dm(k.lateDue)}, đã qua ${days(k.lateDue, today())} ngày.</p></div>`}
+    ${k.late > 0 && html`<div class="zone" style="margin-top:12px"><b class="cout">Quá hạn ${vnd(k.late)}</b>${k.lates.length > 1 ? k.lates.map(x => html`<p key=${x.d}>Hạn ${dm(x.d)}, đã qua ${days(x.d, today())} ngày: ${vnd(x.a)}</p>`) : html`<p>Hạn trả là ${dm(k.lateDue)}, đã qua ${days(k.lateDue, today())} ngày.</p>`}</div>`}
     ${k.plan.length > 0 && html`<div style="padding-top:12px">${k.plan.map(t => html`<${Fact} key=${t.id} t=${`Ghi trước lần trả ngày ${dm(t.d)}`} v=${vnd(t.a)} />`)}</div>`}${k.slip && (k.late || k.soon) > 0 && html`<p class="cwarn" style="padding-top:8px;font-weight:600">Lần trả ngày ${dm(k.slip)} là sau hạn ${dm(k.late ? k.lateDue : k.due)}. Ngân hàng có thể tính phí trả chậm.</p>`}
     ${k.stmt && html`<br /><${Hd} t="Kỳ sao kê, ước tính từ sổ" /><div><${Fact} t=${`Sao kê ngày ${dm(k.stmt)}`} v=${vnd(k.billed)} />${k.prev > 0 && html`<${Fact} t="Trong đó kỳ trước chưa trả" v=${vnd(k.prev)} c="cout" />`}${k.pay > 0 && html`<${Fact} t="Đã trả sau sao kê" v=${vnd(k.pay)} />`}${k.back > 0 && html`<${Fact} t="Hoàn tiền sau sao kê" v=${vnd(k.back)} />`}<${Fact} t=${`Còn phải trả của kỳ ${dm(k.stmt)}`} v=${vnd(k.bill)} />${k.bill > k.late && html`<${Fact} t=${k.late ? `Phần đến hạn ${dm(k.due)}` : 'Hạn trả'} v=${k.late ? vnd(k.bill - k.late) : `${dm(k.due)}, ${dueText(k.due).toLowerCase()}`} />`}${k.debt > k.bill && html`<${Fact} t=${`Chờ sao kê ngày ${dm(k.next)}`} v=${vnd(k.debt - k.bill)} /><${Fact} t="Hạn trả của kỳ đó" v=${dm(k.nextDue)} />`}</div><p class="dim" style="font-size:.92rem;padding-top:10px">Tính từ các khoản đã ghi, chưa có phí và lãi của ngân hàng. Khi trả, hãy theo số trên sao kê thật.</p><br />`}
     <div><${Fact} t="Hạn mức tín dụng" v=${k.lim ? vnd(k.lim) : 'Chưa đặt'} /><${Fact} t="Ngày sao kê" v=${k.st ? `Ngày ${k.st}` : 'Chưa đặt'} /><${Fact} t="Ngày đến hạn" v=${k.pd ? `Ngày ${k.pd}` : 'Chưa đặt'} /></div>
@@ -999,7 +1015,7 @@ const NetLine = () => {
 /* dự báo dòng tiền */
 X.fore = ({f}) => {
   const n = f.n || 30, start = D.worth.free;
-  const ds = Core.dailySpend(D.tx, D.rec, D.wal, today()), inc = ds && f.ds !== 0, c = Core.forecast({today: today(), n, start, daily: inc ? ds.a : 0, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))}), lost = D.debts.filter(d => d.own && !d.due).length;
+  const ds = Core.dailySpend(D.tx, D.rec, D.wal, today()), inc = ds && f.ds !== 0, c = Core.forecast({today: today(), n, start, daily: inc ? ds.a : 0, txs: D.tx.map(t => ({...t, n: title(t)})), wallets: D.wal, rec: D.rec.map(r => ({...r, n: r.n || cat(r.c).n})), debts: D.debts, cards: D.cards.map(k => ({...k, n: `Trả thẻ ${k.n}`}))}), lost = D.debts.filter(d => (d.own || d.left) && !d.due).length;
   return html`<${Sheet} t="Dự báo"><${Seg} label="Số ngày" v=${n} on=${n => setF({n, day: undefined})} opts=${[[30, '30 ngày'], [60, '60 ngày'], [90, '90 ngày']]} />
     <div class="zone" style="margin-top:14px"><span class="dim">Tiền khả dụng dự kiến ngày ${dm(addD(today(), n))}</span><span class=${c.end < 0 ? 'cout' : ''}><${Fig} n=${c.end} /></span><span>Hiện có ${vnd(start)}, dự kiến vào ${vnd(c.cin)}, ra ${vnd(c.cout)}${inc ? `, chi hằng ngày ${vnd(c.day)}` : ''}</span></div>
     ${ds && html`<${Tog} t=${`Tính chi hằng ngày, khoảng ${vnd(ds.a)}`} v=${inc} on=${v => setF({ds: v ? 1 : 0})} />`}
@@ -1039,8 +1055,9 @@ X.closed = ({f}) => {
 };
 /* Adds many entries at once: a safety copy first, then one write that holds all of them or none, with undo. */
 async function takeIn(list) {
-  const t0 = top().t; setF({busy: 1}); if (!S.demo) try { await box.snap(who(), live(), 'import', Core.countTx(live())); } catch { if (Date.now() - (ls.get('sotc-luu') || 0) > 36e5) return setF({busy: 0, err: 'Chưa tạo được bản giữ lại của sổ nên chưa nhập. Sao lưu ra file trước rồi thử lại.'}); }
-  if (top()?.t !== t0) return false; const now = Date.now(), ops = {}, undo = {}; list.forEach((t, i) => { const m = month(t.d), id = uid() + i.toString(36); (ops[m] ||= {tx: {}}).tx[id] = pack({...t, s: now + i}); (undo[m] ||= {tx: {}}).tx[id] = null; });
+  const t0 = top().t, was = JSON.stringify(live()); setF({busy: 1}); if (!S.demo) try { await box.snap(who(), live(), 'import', Core.countTx(live())); } catch { if (Date.now() - (ls.get('sotc-luu') || 0) > 36e5) return setF({busy: 0, err: 'Chưa tạo được bản giữ lại của sổ nên chưa nhập. Sao lưu ra file trước rồi thử lại.'}); }
+  if (!S.demo) await calm(); if (top()?.t !== t0) return false; if (!S.demo && JSON.stringify(live()) !== was) { setF({busy: 0, err: MSG.other}); return false; }
+  const now = Date.now(), ops = {}, undo = {}; list.forEach((t, i) => { const m = month(t.d), id = uid() + i.toString(36); (ops[m] ||= {tx: {}}).tx[id] = pack({...t, s: now + i}); (undo[m] ||= {tx: {}}).tx[id] = null; });
   setF({busy: 0}); return done(Object.entries(ops), `Đã nhập ${list.length} khoản.`, Object.entries(undo));
 }
 /* nhập sao kê ngân hàng: chọn file, app đoán cột, người dùng xem lại rồi mới nhập */
@@ -1328,7 +1345,7 @@ X.rest = ({f}) => {
 const WHY = {update: 'Trước khi dùng phiên bản mới', day: 'Bản lưu hằng ngày', restore: 'Trước khi khôi phục', import: 'Trước khi nhập file', broken: 'Sổ bị lỗi, giữ nguyên trạng'};
 X.snaps = ({f}) => {
   useEffect(() => { box.snaps(who()).then(l => setF({l}), () => setF({l: [], no: 1})); }, []);
-  const pick = s => { try { push('rest', {...Core.readBackup(Core.makeBackup(s.docs, VER, new Date(s.at))), pref: s.pref}); } catch (e) { setF({err: e.message}); } };
+  const pick = s => { try { push('rest', {...Core.readBackup(Core.makeBackup(s.docs, VER, new Date(s.at)), true), pref: s.pref}); } catch (e) { setF({err: e.message}); } };
   return html`<${Sheet} t="Bản lưu tự động">${!f.l ? html`<p class="dim">Đang mở…</p>` : f.l.length ? html`<div>${f.l.map(s => html`<button type="button" class="row" disabled=${s.why === 'broken'} onClick=${() => pick(s)}><span class="tx"><b>${when(s.at)}</b><span>${WHY[s.why]}${s.why === 'broken' ? '' : `, ${s.n} khoản`}</span></span>${s.why !== 'broken' && html`<${Ic} n="b-caret-right" />`}</button>`)}</div>` : html`<div class="empty"><b>Chưa có bản lưu nào</b>${f.no ? 'Trình duyệt này không cho lưu bản sao.' : 'App tự lưu mỗi ngày một bản khi có ghi sổ.'}</div>`}
     <p class="dim" style="padding-top:16px;font-size:.92rem">Các bản này nằm cùng máy với sổ. Mất máy hoặc xóa app thì mất theo, nên vẫn cần sao lưu ra file.</p><//>`;
 };
