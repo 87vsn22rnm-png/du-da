@@ -69,4 +69,6 @@
 | 67 | Dư Dả hôm nay tính gộp mọi ví đang dùng. Một ví có thể thiếu dù tổng đủ. | Chuyển tiền giữa các ví trước ngày trả |
 | 68 | Dư Dả hôm nay không trừ khoản vay chưa hẹn ngày và thẻ chưa đặt ngày sao kê. | Đặt ngày cho khoản vay và thẻ |
 | 69 | Tiền trong hũ Tiết kiệm vẫn là tiền khả dụng và vẫn tính vào mức chi gợi ý. | Tự giữ lại phần của hũ khi xem gợi ý |
-| 70 | Khoản chi ghi trước xa hơn kỳ tính, thường là hơn 30 ngày, chưa được trừ khi gợi ý. | Xem trang Dự báo 60 hoặc 90 ngày |
+| 70 | Khoản phải trả sau ngày thứ 62, và khoản định kỳ chưa ghi nằm ngoài kỳ tính, chưa được trừ khi gợi ý. | Xem trang Dự báo 60 hoặc 90 ngày |
+| 71 | Ghi trước lần trả nợ ngoại tệ có lời tỷ giá: gợi ý giữ đủ tiền gốc, nên có thể báo thiếu đúng bằng phần lời. | Ghi khi đã trả thật |
+| 72 | Ghi trước thu nợ vào ví rồi chuyển số đó sang ví ẩn: gợi ý chỉ trừ lần chuyển, nên thấp hơn thực tế. | Ghi trước thu nợ thẳng vào ví ẩn |

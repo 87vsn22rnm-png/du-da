@@ -1,5 +1,12 @@
 # Các phiên bản
 
+## 2.15.2 (bản TEST, chờ duyệt)
+- Dư Dả hôm nay xét cả khoản chi ghi trước trong 62 ngày tới. Cách tính hiện khoản đó.
+- Tiền thu nợ ghi trước đi qua nhiều ví ẩn vẫn chưa được tính.
+- Lỗ tỷ giá của khoản đã thu được trừ đúng.
+- Hoàn tiền vào thẻ chỉ tính từ sau ngày hẹn.
+- Khoản mua hôm nay chỉ trừ một lần, kể cả khi trả qua thẻ khác.
+
 ## 2.15.1 (bản TEST, chờ duyệt)
 - Dư Dả hôm nay không tính tiền người khác hẹn trả, kể cả lãi và khi thu vào thẻ.
 - Ghi trước lần trả đủ nợ hoặc thẻ không còn làm mất cảnh báo thiếu tiền.

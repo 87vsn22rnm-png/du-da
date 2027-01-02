@@ -1,5 +1,10 @@
 # Báo cáo kiểm thử
 
+## 2.15.2
+75/75 test tính toán cũ, 93/93 test Dư Dả hôm nay, 258/258 test trên app. Script độc lập vòng 3 đến 9 đạt hết. Chi tiết: [V2.15.2-REPORT.md](V2.15.2-REPORT.md).
+
+iPhone thật, Safari, Android thật, Claude DB với máy chủ thật: NOT TESTED.
+
 ## 2.15.1
 75/75 test tính toán cũ, 62/62 test Dư Dả hôm nay, 252/252 test trên app. Script độc lập vòng 3 đến 8 đạt hết. Chi tiết: [V2.15.1-REPORT.md](V2.15.1-REPORT.md).
 

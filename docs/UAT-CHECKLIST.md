@@ -2,6 +2,12 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.15.2** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.15.2.
+- [ ] Ngân hàng 3.000.000, ghi trước khoản chi 5.000.000 sau 45 ngày: gợi ý 0, thiếu 2.000.000. Cách tính có khoản đó. Hoàn tác: về như cũ.
+- [ ] Mua 93.000 bằng Visa, trả Visa bằng Mastercard, trả Mastercard bằng ngân hàng: số còn nên chi không giảm thêm.
+- [ ] Hoàn tiền định kỳ vào thẻ đã quá ngày, chưa ghi: không làm mất cảnh báo thiếu tiền trả thẻ.
+
 **Riêng V2.15.1** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.15.1.
 - [ ] Ngân hàng 3.000.000, An nợ 5.000.000 hẹn 5/1, chi ghi trước 3.050.000 ngày 10/1. Ghi trước An trả 5.100.000: vẫn gợi ý 0, thiếu 50.000.
