@@ -80,4 +80,22 @@ T('HN18', 'Cách tính nói hũ Tiết kiệm vẫn tính vào mức chi, không
 T('HN19', 'Mua bằng thẻ rồi trả thẻ ngay trong ngày qua màn hình: số còn nên chi không giảm thêm', async p => {
   await go(p, D2); const a = await card(p); A.equal(a.say, 7000); await p.click('.add'); await p.click('.sh [role=radio]:has-text("Chuyển")'); await pad(p, 93000); await p.selectOption('#tx-w', 'nh'); await p.selectOption('#tx-to', 'vi'); await save(p); await gone(p); const b = await card(p); A.equal(b.say, 7000); A.equal(b.free, a.free - 93000); A.match(b.text, /Đã chi 93\.000 đ/);
 }, {docs: () => bk({wallets: {...NHO(3.1e6), vi: {...VISA.vi, pd: 25}}}, {a: CHI(93000, D2, 'vi')})});
+/* 2.15.2: audit round 9 */
+const MAST = {mc: {...VISA.vi, n: 'Mastercard', pd: 25, s: 3}};
+T('HN20', 'Ghi trước khoản chi lớn ngày 16/2 qua màn hình: báo thiếu, Cách tính có khoản đó; hoàn tác, tải lại, sao lưu và khôi phục đúng; Dự kiến còn không đổi', async p => {
+  await go(p, D2); const a = await card(p), was = await book(p); A.match(a.text, /chi tối đa 3\.000\.000 đ/); await p.click('.add'); await pad(p, 5000000); await p.click('.cg [role=radio] >> nth=0'); await p.selectOption('#tx-w', 'nh'); await p.fill('#tx-d', '2027-02-16'); await save(p); await gone(p); const b = await card(p), full = await book(p); A.equal(b.say, 0); A.match(b.text, /Thiếu 2\.000\.000 đ để trả các khoản đến hạn ngày 16\/2/); A.equal(b.end, a.end); A.equal(b.free, a.free);
+  await p.click('text=Xem cách tính'); const t = (await sh(p)).replace(/\u00a0/g, ' '); A.match(t, /Sau đó, đến ngày 16\/2/); A.match(t, /Dù không chi thêm, vẫn thiếu 2\.000\.000 đ vào ngày 16\/2/); A.match(t, /tối đa 62 ngày/); await shut(p); await p.reload(); await p.waitForSelector('.net'); A.deepEqual(await card(p), b); await restore(p, 'HN20'); await home(p); A.deepEqual(await card(p), b); A.equal(await book(p), full);
+}, {docs: () => bk({wallets: NHO(3e6)})});
+T('HN21', 'Ghi khoản chi ngày 16/2 rồi hoàn tác: gợi ý về như cũ', async p => {
+  await go(p, D2); const a = await card(p), was = await book(p); await p.click('.add'); await pad(p, 5000000); await p.click('.cg [role=radio] >> nth=0'); await p.selectOption('#tx-w', 'nh'); await p.fill('#tx-d', '2027-02-16'); await save(p); await gone(p); A.equal((await card(p)).say, 0); await undo(p); A.deepEqual(await card(p), a); A.equal(await book(p), was);
+}, {docs: () => bk({wallets: NHO(3e6)})});
+T('HN22', 'Hoàn tiền định kỳ vào thẻ đã quá ngày mà chưa ghi: vẫn báo thiếu, có nhắc', async p => {
+  await go(p, D2); let c = await card(p); A.equal(c.say, 0); A.match(c.text, /Thiếu 1\.000\.000 đ để trả các khoản đến hạn ngày 10\/1/); A.match(c.text, /Hoàn tiền đã quá ngày hẹn, chưa ghi vào sổ/);
+}, {docs: () => bk({wallets: {...NHO(3e6), vi: {...VISA.vi, st: 20, pd: 10}}, rec: {h: {k: 'i', c: 'hoan', w: 'vi', a: 4e6, n: 'Hoàn tiền', f: 'y', next: '2027-01-01', dd: 1, s: 1}}}, {a: CHI(4e6, '2026-12-01', 'vi')})});
+T('HN23', 'Trả thẻ bằng thẻ khác qua màn hình rồi trả thẻ kia: khoản mua hôm nay chỉ trừ một lần', async p => {
+  await go(p, D2); const a = await card(p); A.equal(a.say, 7000); for (const [w, to] of [['mc', 'vi'], ['nh', 'mc']]) { await p.click('.add'); await p.click('.sh [role=radio]:has-text("Chuyển")'); await pad(p, 93000); await p.selectOption('#tx-w', w); await p.selectOption('#tx-to', to); await save(p); await gone(p); A.equal((await card(p)).say, 7000); }
+}, {docs: () => bk({wallets: {...NHO(3.1e6), vi: {...VISA.vi, pd: 25}, ...MAST}}, {a: CHI(93000, D2, 'vi')})});
+T('HN24', 'Tiền thu nợ ghi trước đi qua hai ví ẩn: vẫn báo thiếu; đã thu thật thì hết báo', async p => {
+  await go(p, D2); const c = await card(p); A.equal(c.say, 0); A.match(c.text, /Thiếu 1\.000\.000 đ để trả các khoản đến hạn ngày 10\/1/); await go(p, '2027-01-08'); const d = await card(p); A.equal(d.free, 8e6); A.match(d.text, /chi tối đa 4\.000\.000 đ/);
+}, {docs: () => bk({wallets: {...NHO(3e6), a: {n: 'Ẩn 1', t: 'bank', o: 0, x: 1, s: 4}, z: {n: 'Ẩn 2', t: 'bank', o: 0, x: 1, s: 5}}, debts: ANVAY}, {...CHOVAY, c: {k: 'x', b: 'x', p: 'An', o: 1, w: 'a', a: 5e6, d: '2027-01-05'}, t1: {k: 't', w: 'a', to: 'z', a: 5e6, d: '2027-01-06'}, t2: {k: 't', w: 'z', to: 'nh', a: 5e6, d: '2027-01-07'}, e: CHI(4e6, '2027-01-10')})});
 };
