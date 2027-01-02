@@ -1,5 +1,10 @@
 # Báo cáo kiểm thử
 
+## 2.14.7
+75/75 test tính toán, 231/231 test trên app (218 cũ, 13 mới). Ngẫu nhiên: 2 lượt, mỗi lượt 3.000 sổ vay nợ với hai ví. Script độc lập vòng 7 có `--wallet`: 12/12, vòng 6: 18/18 và 2 INFO, vòng 5: 13/13, vòng 4: 10/10, vòng 3: 13/13. Chi tiết: [V2.14.7-REPORT.md](V2.14.7-REPORT.md).
+
+iPhone thật, Safari, Android thật, Claude DB với máy chủ thật: NOT TESTED.
+
 ## 2.14.6
 75/75 test tính toán (71 cũ, 4 mới), 218/218 test trên app (207 cũ, 11 mới). Ngẫu nhiên: 2 lượt, mỗi lượt 3.000 sổ vay nợ. Script độc lập vòng 6: 18/18 và 2 INFO, vòng 5: 13/13, vòng 4: 10/10, vòng 3: 13/13. Bảng Expected, Actual: [V2.14.6-REPORT.md](V2.14.6-REPORT.md).
 

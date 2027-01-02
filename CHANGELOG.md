@@ -1,6 +1,10 @@
 # Các phiên bản
 
-## 2.14.6 (bản TEST, chờ đánh giá độc lập vòng 7 và duyệt)
+## 2.14.7 (bản TEST, chờ duyệt)
+- Đổi ví của lần trả hoặc thu nợ: khoản lãi đổi ví theo.
+- Khoản lãi hay chênh lệch tỷ giá đã chọn ví riêng thì đứng yên, kể cả khi hai ví từng trùng nhau. Form có nút "Ghi cùng ví lần trả" để đi theo trở lại.
+
+## 2.14.6 (bản TEST, đã qua đánh giá độc lập vòng 7)
 - Thẻ có hạn trả trùng ngày sao kê kỳ sau: nhắc đúng ngày, có nút Ghi, dự báo trừ đúng ngày. Hay gặp ở cuối tháng 2 và khi đặt hai ngày bằng nhau.
 - Khoản lãi đã đặt ngày riêng đứng yên khi đổi ngày trả, kể cả khi hai ngày từng trùng nhau. Form có nút để khoản lãi đi theo trở lại. Áp dụng cả cho chênh lệch tỷ giá.
 

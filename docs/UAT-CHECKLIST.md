@@ -2,6 +2,11 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14.7** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.7.
+- [ ] Trả nợ 2.100.000 cho khoản nợ 2.000.000 từ ngân hàng, rồi đổi ví lần trả sang tiền mặt: ngân hàng về như cũ, tiền mặt giảm 2.100.000. Hoàn tác: về như trước.
+- [ ] Đổi riêng ví khoản lãi, rồi đổi ví lần trả vài lần: khoản lãi đứng yên. Bấm "Ghi cùng ví lần trả", Lưu: khoản lãi đi theo.
+
 **Riêng V2.14.6** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.6.
 - [ ] Thẻ đặt ngày sao kê và ngày hạn cùng là hôm nay, có khoản chi từ hơn một tháng trước: Sắp đến hạn báo hôm nay và có nút Ghi.

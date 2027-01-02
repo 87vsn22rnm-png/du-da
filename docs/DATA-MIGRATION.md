@@ -30,6 +30,12 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14.7
+Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2.
+
+- Trường mới `gw: 1` trên khoản lãi hoặc chênh lệch tỷ giá: người dùng đã chọn ví riêng. Không có trường này thì chỉ coi là ví riêng khi khác ví của lần trả.
+- Hạ bản: 2.14.6 và 2.13 mở được sổ do 2.14.7 ghi, không đổi byte nào, và không dùng `gw`.
+
 ## V2.14.6
 Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2.
 

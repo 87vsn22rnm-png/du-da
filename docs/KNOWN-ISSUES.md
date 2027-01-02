@@ -61,9 +61,8 @@
 | 57 | Lần trả ngoại tệ bị lệch do đổi ngày ở bản trước 2.14.4: app chỉ nhận ra khi ngoại tệ đã trả hết. | Mở lần trả đó, đổi sang ngày khác rồi đổi lại |
 | 58 | Đã sửa ở 2.14.5: đổi ngày trả nợ tiền Việt thì khoản lãi đi kèm đổi ngày theo. | |
 | 59 | Trả thẻ muộn bằng thẻ khác: dự báo trừ tiền vào ngày hạn của thẻ được trả, không phải hạn của thẻ nguồn. Tổng không đổi. | Sửa ngày trả về trước hạn |
-| 60 | Đổi ví của một lần trả nợ tiền Việt: khoản lãi đi kèm giữ ví cũ. | Mở khoản lãi, đổi ví |
 | 61 | Khoản lãi tiền Việt đã lệch ngày từ bản trước 2.14.5 không tự sửa. | Mở khoản lãi, đặt cùng ngày với lần trả |
 | 62 | Khoản chuyển ví đã bị bản 2.14.4 biến thành chênh lệch tỷ giá: app báo trong Kiểm tra dữ liệu nhưng không khôi phục được ngày và ghi chú cũ. | Mở khoản đó, chọn lại Chuyển ví, sửa ngày và ghi chú |
-| 63 | Lãi đã đặt ngày riêng nhưng bị dời trùng ngày gốc ở bản trước 2.14.6: app không nhận ra, coi là đi theo ngày gốc. | Sau khi đổi ngày trả, mở khoản lãi và đặt lại ngày. Từ đó app giữ ngày riêng |
-| 64 | Chênh lệch tỷ giá có ví riêng: khi ví của lần trả trùng ví đó rồi đổi tiếp, khoản chênh lệch đi theo. | Mở khoản chênh lệch, chọn lại ví |
+| 63 | Khoản đi kèm đã có ngày riêng nhưng bị dời trùng ngày gốc trước 2.14.6, hoặc ví riêng trùng ví gốc trước 2.14.7: app không nhận ra, coi là đi theo. | Sau khi sửa lần trả, mở khoản đi kèm và đặt lại ngày hoặc ví. Từ đó app giữ riêng |
 | 65 | Chênh lệch tỷ giá về 0 thì bị xóa. Nếu có lại, nó theo ngày của lần trả. | Mở khoản chênh lệch, đặt lại ngày |
+| 66 | Đổi ví của lần trả tiền Việt trước 2.14.7: lãi vẫn ở ví cũ. App không đoán nên coi đó là ví riêng. | Mở khoản lãi, bấm "Ghi cùng ví lần trả" |
