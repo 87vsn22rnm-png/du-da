@@ -514,3 +514,54 @@ test('R5-04 a link alone does not make an entry interest: kinds are checked, and
   A.ok(C.interest(x(), p)); A.ok(C.interest(x({k: 'i'}), fx)); A.ok(!C.interest(x({k: 'i'}), p)); A.ok(!C.interest(x({k: 't', to: 'tm'}), fx)); A.ok(!C.interest(x({to: 'tm'}), fx)); A.ok(!C.interest(x({g: 'z'}), p)); A.ok(C.interest(x({k: 'i'}), {...p, o: 1})); A.ok(!C.interest(x(), {...p, o: 1}));
   const H = (g, pay = p) => C.health({cfg: {}, 't2027-01': {tx: {p: pay, g}}}, {cats: {laivay: {k: 'e'}}, wallets: {nh: 1, tm: 1}, debts: {d: {id: 'd', dir: 'borrow', a: 2e6, d: '2027-01-01'}}, today: N4}).list.filter(x => x.kind === 'link').map(x => x.id); A.deepEqual(H(x()), []); A.deepEqual(H(x({k: 't', to: 'tm'})), ['g']); A.deepEqual(H(x({to: 'tm'}), fx), ['g']);
 });
+
+/* ---------- V2.14.6: sixth independent review ---------- */
+/* A calendar of its own, day by day with Date.UTC: the statement a purchase falls in, and the day that one is due */
+const utc = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10), isDay = (d, n) => { const [y, m, x] = d.split('-').map(Number); return x === Math.min(n, new Date(Date.UTC(y, m, 0)).getUTCDate()); }, plus = (d, n) => { const [y, m, x] = d.split('-').map(Number); return utc(y, m - 1, x + n); };
+const dueDay = (w, d) => { while (!isDay(d, w.st)) d = plus(d, 1); do d = plus(d, 1); while (!isDay(d, w.pd)); return d; };
+const NH6 = {id: 'nh', t: 'bank'}, V6 = (st, pd, id = 'v') => ({id, t: 'credit', st, pd}), set6 = (...a) => new Set(a);
+const see6 = (w, txs, today, n = 30) => { const k = {...w, n: w.id, ...C.card(w, txs, today)}; return {k, dues: C.cardDue(k, txs.filter(t => t.d > today), set6('nh'), today, set6(w.id)).map(x => [x.d, x.a, x.left]), f: C.forecast({today, n, start: 1e7 - txs.reduce((s, t) => s + (t.w === 'nh' && t.d <= today ? t.a : 0), 0), wallets: [NH6, w], txs, rec: [], debts: [], cards: [k]})}; };
+test('R6-01 a statement due on the day of the next one: due today, not late, not moved on', () => {
+  const B = (d, a) => ({id: 'b' + d, k: 'e', c: 'an', n: '', w: 'v', d, a}), P = (d, a) => ({id: 'p' + d + a, k: 't', n: '', w: 'nh', to: 'v', d, a}), R = (d, a) => ({id: 'r' + d, k: 'i', c: 'khac', n: '', w: 'v', d, a}), w = V6(30, 29), two = [B('2027-01-22', 2e6), B('2027-02-03', 1e6)], at = (txs, day, n) => { const r = see6(w, txs, day, n); return [r.dues, r.k.late, r.f.line[0], r.f.end]; };
+  for (const n of [30, 60, 90]) { A.deepEqual(at(two, '2027-02-27', n), [[['2027-02-28', 2e6, 2e6]], 0, 1e7, 7e6]); A.deepEqual(at(two, '2027-02-28', n), [[['2027-02-28', 2e6, 2e6], ['2027-03-29', 1e6, 1e6]], 0, 8e6, 7e6]); A.deepEqual(at(two, '2027-03-01', n), [[['2027-02-28', 2e6, 2e6], ['2027-03-29', 1e6, 1e6]], 2e6, 8e6, 7e6]); }
+  const on = '2027-02-28', rest = ['2027-03-29', 1e6, 1e6];
+  A.deepEqual(at([...two, P(on, 2e6)], on), [[rest], 0, 8e6, 7e6]); A.deepEqual(at([...two, P(on, 5e5)], on), [[[on, 15e5, 15e5], rest], 0, 8e6, 7e6]); A.deepEqual(at([...two, P(on, 25e5)], on), [[['2027-03-29', 5e5, 5e5]], 0, 75e5, 7e6]);
+  A.deepEqual(at([...two, R(on, 5e5)], on), [[[on, 15e5, 15e5], rest], 0, 85e5, 75e5]); A.deepEqual(at([...two, P('2027-03-03', 1e6)], on), [[[on, 2e6, 1e6], rest], 0, 8e6, 7e6]);
+  /* three statements at once: one late, one due today, one to come */
+  A.deepEqual(at([B('2026-12-20', 4e5), ...two], on), [[['2027-01-29', 4e5, 4e5], [on, 2e6, 2e6], rest], 4e5, 76e5, 66e5]);
+  /* money owed from before the ledger is asked for on its day too, as on any other card, and never called late */
+  const k = C.card({...w, o: -2e6, s: Date.parse('2027-02-02T05:00:00Z')}, [], on); A.deepEqual([k.now, k.late, C.cardDue({...w, ...k}, [], set6('nh'), on).map(x => [x.d, x.a])], [2e6, 0, [[on, 2e6]]]); A.equal(C.card({...w, o: -2e6, s: Date.parse('2027-02-02T05:00:00Z')}, [], '2027-03-01').late, 0);
+});
+test('R6-01 every pair of days over two years, on, before and after the due day', () => {
+  let n = 0; for (const y of [2027, 2028]) for (let m = 0; m < 12; m++) for (let st = 1; st <= 31; st++) for (let pd = 1; pd <= 31; pd++) {
+    const w = V6(st, pd), buy = utc(y, m, 1), due = dueDay(w, buy), txs = [{id: 'b', k: 'e', c: 'an', n: '', w: 'v', d: buy, a: 2e6}];
+    for (const i of [-1, 0, 1]) { const k = C.card(w, txs, plus(due, i)), o = C.cardDue({...w, ...k}, [], set6('nh'), plus(due, i)); n++; if (k.late !== (i > 0 ? 2e6 : 0) || (i >= 0 && !o.some(x => x.d === due && x.left === 2e6))) A.fail(`st ${st} pd ${pd} bought ${buy} due ${due} seen ${i}: ${JSON.stringify([k.late, o])}`); }
+  } A.equal(n, 24 * 961 * 3);
+});
+test('R6-01 random cards with month ends and one day for both, several statements, refunds, part payments and payments ahead: the same as a plain count', () => {
+  const D0 = '2027-01-01'; let hit = 0;
+  for (let z = 0; z < 2500; z++) {
+    const R = rng(z * 7907 + 3), st = R(2) ? 27 + R(5) : 1 + R(31), pd = R(3) ? Math.max(1, st - R(4)) : 1 + R(31), w = V6(st, pd), base = plus(D0, R(700)), txs = Array.from({length: 2 + R(9)}, (_, i) => { const k = R(7), d = plus(base, R(150) - 75), a = (1 + R(30)) * 1e5; return {id: 't' + i, n: '', c: 'an', d, a, ...(k < 4 ? {k: 'e', w: 'v'} : k < 6 ? {k: 't', w: 'nh', to: 'v'} : {k: 'i', w: 'v'})}; });
+    /* half of the books are seen on a day something is due */
+    const dues = [...new Set(txs.filter(t => t.k === 'e').map(t => dueDay(w, t.d)))], today = R(2) && dues.length ? dues[R(dues.length)] : plus(base, R(60) - 20), {k, dues: got, f} = see6(w, txs, today, 60); if (isDay(today, st) && dues.includes(today)) hit++;
+    const open = {}; let extra = 0, cash = 1e7 - txs.reduce((s, t) => s + (t.w === 'nh' && t.d <= today ? t.a : 0), 0); const off = a => { for (const d of Object.keys(open).sort()) { const v = Math.min(a, open[d]); open[d] -= v; a -= v; } extra += a; }, put = t => { const v = Math.min(extra, t.a), d = dueDay(w, t.d); extra -= v; open[d] = (open[d] || 0) + t.a - v; };
+    for (const t of txs) if (t.d <= today && t.k === 'e') put(t); for (const t of txs) if (t.d <= today && t.k !== 'e') off(t.a);
+    const left = d => Object.entries(open).filter(([x, a]) => a && x < d).sort().map(([d, a]) => ({d, a})); A.deepEqual([k.lates, k.late], [left(today), left(today).reduce((s, x) => s + x.a, 0)], 'late z' + z); if (!txs.some(t => t.d > today)) A.deepEqual(got.map(x => [x[0], x[2]]), left(plus(k.due, 1)).map(x => [x.d, x.a]), 'dues z' + z);
+    const line = [], gone = []; for (let i = 0; i <= 60; i++) { const d = plus(today, i), l = i ? txs.filter(t => t.d === d) : []; for (const t of l) if (t.k === 'e') put(t);
+      /* what was taken on its day with no payment entered is that same money when the payment comes */
+      for (const t of l) if (t.k !== 'e') { let a = t.a; if (t.k === 't') { for (const g of gone) { const v = Math.min(a, g.a); g.a -= v; a -= v; } cash -= a; } off(a); } for (const x of Object.keys(open).sort()) if (x <= d && open[x]) { cash -= open[x]; gone.push({a: open[x]}); open[x] = 0; } line.push(cash); }
+    A.deepEqual(f.line, line, `line z${z} st ${st} pd ${pd} today ${today}`);
+  } A.ok(hit > 150, 'too few on the day itself: ' + hit);
+});
+test('R6-01 three cards paying each other, month ends and one day for both: seen later, the days to come are the same', () => {
+  const N = ['v', 'm', 'j'], D0 = '2027-01-20'; let plain = 0;
+  for (let z = 0; z < 700; z++) {
+    const R = rng(z * 3571 + 17), W = [NH6, ...N.map(id => { const st = R(3) ? 28 + R(4) : 1 + R(31); return V6(st, R(3) ? Math.max(1, st - R(3)) : 1 + R(31), id); })], txs = Array.from({length: 3 + R(10)}, (_, i) => { const w = N[R(3)], k = R(z % 2 ? 6 : 5); return {id: 't' + i, s: i, n: '', c: 'an', d: plus(D0, R(100) - 50), a: (1 + R(40)) * 1e5, ...(k < 3 ? {k: 'e', w} : k < 5 ? {k: 't', w: 'nh', to: w} : {k: 't', w: N[(N.indexOf(w) + 1 + R(2)) % 3], to: w})}; });
+    const see = (today, order) => C.forecast({today, n: C.days(today, '2027-06-20'), start: 1e7 - txs.reduce((s, t) => s + (t.w === 'nh' && t.d <= today ? t.a : 0), 0), wallets: W, txs, rec: [], debts: [], cards: order.map(id => { const w = W.find(w => w.id === id); return {...w, n: id, ...C.card(w, txs, today)}; })}).line, a = see(D0, N);
+    for (const i of [8, 11, 39, 40, 70]) { const b = see(plus(D0, i), i % 2 ? N : [...N].reverse()); A.equal(b.at(-1), a.at(-1), `z${z} day ${i}`);
+      /* a card that has paid late for another took nothing from the wallets yet, while ahead of it the money is counted on the day that was missed: so the days between are compared only when no card pays a card */
+      if (!txs.some(t => t.k === 't' && t.w !== 'nh')) { A.equal(b[0], a[i], `z${z} that day ${i}`); plain++; }
+      /* each card's statements, counted from its own entries */
+      for (const w of W.slice(1)) { const own = txs.filter(t => t.d <= plus(D0, i)), k = C.card(w, own, plus(D0, i)), open = {}; let paid = own.reduce((s, t) => s + (t.to === w.id ? t.a : 0), 0); for (const t of own) if (t.w === w.id) { const d = dueDay(w, t.d); open[d] = (open[d] || 0) + t.a; } const left = Object.keys(open).sort().map(d => { const v = Math.min(paid, open[d]); paid -= v; return [d, open[d] - v]; }).filter(x => x[1] && x[0] <= k.due); A.deepEqual(C.cardDue({...w, ...k}, [], set6('nh'), plus(D0, i)).map(x => [x.d, x.left]), left, `z${z} ${w.id} ${i}`); } }
+  } A.ok(plain > 1500, String(plain));
+});

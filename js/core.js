@@ -231,9 +231,10 @@ const dueOf = (w, stmt) => { const d = onDay(stmt.slice(0, 7), w.pd); return d >
 /* Worked out from the ledger, so an estimate: bank fees and interest are not in it unless they were entered.
    debt, extra: owed now, or paid too much. bill: still to pay of the latest statement and everything before it, due on `due`.
    late: the part of it whose day has passed, lateDue: the first such day, lates: each such period, {d day, a}, oldest first. A payment always settles the oldest statement first, and nothing is taken as paid because a new period began.
+   now: the part due today that belongs to the statement before the latest one.
    Periods from before the card was in the ledger are not known, so they are never called late. */
 function card(w, txs, today) {
-  const own = txs.filter(t => t.d <= today && (t.w === w.id || t.to === w.id)), now = balances([w], own)[w.id], debt = Math.max(0, -now), r = {debt, extra: Math.max(0, now), left: w.lim ? w.lim - debt : null, bill: null, stmt: null, due: null, late: 0, lateDue: null};
+  const own = txs.filter(t => t.d <= today && (t.w === w.id || t.to === w.id)), at0 = balances([w], own)[w.id], debt = Math.max(0, -at0), r = {debt, extra: Math.max(0, at0), left: w.lim ? w.lim - debt : null, bill: null, stmt: null, due: null, late: 0, lateDue: null, now: 0};
   if (!w.st || !w.pd) return r;
   const paidIn = t => (t.k === 't' && t.to === w.id) || (t.k === 'i' && t.w === w.id) || (t.k === 'x' && t.w === w.id && t.o > 0);
   const open = s => { const at = -balances([w], own, s)[w.id]; let pay = 0, back = 0; for (const t of own) if (t.d > s && paidIn(t)) t.k === 'i' ? back += t.a : pay += t.a; return {at: Math.max(0, at), pay, back, a: Math.min(debt, Math.max(0, at - pay - back))}; };
@@ -242,9 +243,11 @@ function card(w, txs, today) {
   for (let k = 0; from && k < 36; k++) { const s = back(k); if (s < from) break; const a = k ? open(s).a : cur.a; if (!a) break; if (k === 1) prev = a; const d = dueOf(w, s); if (d < today) run.push({d, a}); }
   /* run: owed up to and with each statement, newest first; the step from one to the next is that period's own part */
   const lates = run.map((x, i) => ({d: x.d, a: x.a - (run[i + 1]?.a || 0)})).filter(x => x.a > 0).reverse(), late = run[0]?.a || 0, lateDue = lates[0]?.d || null;
+  /* now: due today and of the statement before the latest. In a short month, or with one day for both, a new statement comes on the very day the last one is due: that one is not late yet, and not part of the new one either */
+  const s1 = back(1), now = dueOf(w, s1) === today ? Math.max(0, open(s1).a - late) : 0;
   /* money owed since before the ledger knew this card: when it was due is not known, so it waits for the next statement */
   if (due < today && !late) cur.a = 0;
-  return {...r, stmt, due, bill: cur.a, late, lateDue, lates, prev, billed: cur.at, pay: cur.pay, back: cur.back, next: stmtOf(w, addD(stmt, 1)), nextDue: dueOf(w, stmtOf(w, addD(stmt, 1)))};
+  return {...r, stmt, due, bill: cur.a, late, lateDue, lates, now, prev, billed: cur.at, pay: cur.pay, back: cur.back, next: stmtOf(w, addD(stmt, 1)), nextDue: dueOf(w, stmtOf(w, addD(stmt, 1)))};
 }
 
 /* ---------- cash ahead ---------- */
@@ -269,8 +272,8 @@ function settle(today, end, owed, moves, extra = 0) {
 const byList = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
 /* what is owed on a card today, each statement on its own due day */
 function cardOwed(k, today) {
-  const late = k.late || 0, rest = (k.debt || 0) - (k.bill || 0), l = late ? [...(k.lates || [{d: k.lateDue, a: late}])] : [];
-  if (k.bill > late && k.due) l.push({d: k.due, a: k.bill - late}); if (k.st && k.pd && rest > 0) l.push({d: dueOf(k, stmtOf(k, k.stmt ? addD(k.stmt, 1) : today)), a: rest}); return l;
+  const late = k.late || 0, now = k.now || 0, rest = (k.debt || 0) - (k.bill || 0), l = late ? [...(k.lates || [{d: k.lateDue, a: late}])] : [];
+  if (now) l.push({d: today, a: now}); if (k.bill > late + now && k.due) l.push({d: k.due, a: k.bill - late - now}); if (k.st && k.pd && rest > 0) l.push({d: dueOf(k, stmtOf(k, k.stmt ? addD(k.stmt, 1) : today)), a: rest}); return l;
 }
 /* Each statement due up to the card's next due day that is not settled in time, by the same rule as the forecast: [{d, a, left, by}]. a: not settled by its day; left: what no entry covers yet; by: the payments entered ahead for it.
    cash, cards: has(wallet id) for spendable wallets and for cards in use. */

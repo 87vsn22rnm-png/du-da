@@ -14,7 +14,7 @@ function play({from, to, seed}) {
     const tick = () => { window.__now = ++now; };
     tick(); X.S.sheets = []; X.S.toast = null; X.L.docs = {cfg: {started: true, wallets: {nh: {n: 'NH', t: 'bank', o: 1e9, s: 1}}}}; X.L.raw = J(X.L.docs); localStorage.setItem('sotc-may', X.L.raw); X.change();
     /* the count kept here: g = debts {dir, who, cu, due, lent, paid}, m = money in the wallet [{d, v, key}] */
-    let g = [], m = [], seq = 0;
+    let g = [], m = [], seq = 0, next = [], hot = 0;
     /* one ledger in three is about one person's dollars, lent at several rates and paid back in parts: there every date decides what a repayment takes off */
     const usd = z % 3 === 1, way = z % 2 ? 'lend' : 'borrow'; out.ledgers++;
     const sum = (l, d, f) => l.reduce((a, t) => a + (t.d <= d ? t[f] : 0), 0), F = x => x.cu ? 'ca' : 'a', owe = (x, d, f = F(x)) => sum(x.lent, d, f) - sum(x.paid, d, f), END = '2099-01-01', eps = x => x.cu ? .004 : 0;
@@ -28,7 +28,7 @@ function play({from, to, seed}) {
       let c = 0, v = 0; const ds = [...new Set([...x.lent, ...x.paid].map(t => t.d))].sort(), cents = t => Math.round(t.ca * 100);
       for (const d of ds) { for (const t of x.lent) if (t.d === d) { c += cents(t); v += t.a; } for (const t of x.paid) if (t.d === d) { const all = cents(t) >= c; t.a = all ? v : Math.max(1, Math.round(v * cents(t) / c)); v -= t.a; c -= cents(t); } }
     } };
-    const split = () => { for (const x of g) for (const t of x.paid) { const q = find(t.key), l = X.interestOf(q), got = l.reduce((s, y) => s + ((y.k === 'i') === (x.dir === 'lend') ? y.a : -y.a), 0); if (q.a !== t.a || got !== t.money - t.a || l.length > 1 || l.some(y => y.d !== t.d || (y.w || '') !== (t.w || ''))) bad('principal or difference', {want: [t.a, t.money - t.a], got: [q.a, got], n: l.length, g: J(g)}); } };
+    const split = () => { for (const x of g) for (const t of x.paid) { const q = find(t.key), l = X.interestOf(q), got = l.reduce((s, y) => s + ((y.k === 'i') === (x.dir === 'lend') ? y.a : -y.a), 0); if (t.money === t.a) t.own = ''; /* no difference left, so nothing that could have a day of its own */ if (q.a !== t.a || got !== t.money - t.a || l.length > 1 || l.some(y => y.d !== (t.own || t.d) || (y.w || '') !== (t.w || ''))) bad('principal or difference', {want: [t.a, t.money - t.a], got: [q.a, got], n: l.length, g: J(g)}); } };
     /* one attempt: what the app does must be what is expected, and a refusal must leave everything as it was */
     const attempt = (name, want, go) => {
       tick(); out.tries++; const was = X.L.raw, had = ids(), f0 = X.S.sheets.at(-1)?.f; X.S.toast = null; go(); const ok = !X.S.sheets.length, err = X.S.sheets.at(-1)?.f.err;
@@ -63,19 +63,25 @@ function play({from, to, seed}) {
     };
     const all = () => g.flatMap(x => [...x.lent.map(t => [x, t, 0]), ...x.paid.map(t => [x, t, 1])]);
     const edit = () => {
-      const e = pick(all()); if (!e) return; const [x, t, pay] = e, d = R(4) ? day(-60, 45) : t.d, a = x.cu || R(2) ? t.a : Math.max(1, Math.round(t.a * (20 + R(160)) / 100)), y = {...x, lent: x.lent.map(q => q === t ? {...q, d, a} : q), paid: x.paid.map(q => q === t ? {...q, d, a} : q)};
+      /* what was just given a day of its own is changed again soon: two days that came to be the same are where R6-02 was lost */ const e = (hot || R(3)) && all().find(([, q]) => q.hot) || pick(all()); if (!e) return; const [x, t, pay] = e, d = t.own && t.own !== t.d && R(3) ? t.own : R(4) ? day(-60, 45) : t.d, /* often onto the very day the interest has */ a = x.cu || R(2) ? t.a : Math.max(1, Math.round(t.a * (20 + R(160)) / 100)), y = {...x, lent: x.lent.map(q => q === t ? {...q, d, a} : q), paid: x.paid.map(q => q === t ? {...q, d, a} : q)};
       const want = covered(y) && owe(y, END) >= -eps(x) && !(!pay && d !== t.d && x.due && d > x.due), keep = copy(); X.editTx(find(t.key)); X.setF({d, a}); const r = attempt(pay ? 'edit repayment' : 'edit loan', want, X.saveTx); if (r === 'x') return; if (!r) return close();
-      if (pay && !x.cu) t.money += a - t.a; t.d = d; t.a = a; for (const q of m) if (q.key === t.key) { q.d = d; if (!q.g) q.v = Math.sign(q.v) * (pay && x.cu ? t.money : a); } back(r, keep);
+      if (t.own && t.own === t.d && d !== t.d) out.kinds['moved on from the same day'] = (out.kinds['moved on from the same day'] || 0) + 1; if (pay && !x.cu) t.money += a - t.a; t.d = d; t.a = a; for (const q of m) if (q.key === t.key) { q.d = d; if (!q.g) q.v = Math.sign(q.v) * (pay && x.cu ? t.money : a); } back(r, keep);
     };
+    /* the person gives the interest, or the difference in the rate, a day of its own; the repayment's own day means going along again */
+    const apart = () => {
+      const l = g.flatMap(x => x.paid).filter(t => X.interestOf(find(t.key)).length), t = pick(l); if (!t) return; const y = X.interestOf(find(t.key))[0], d = R(5) ? day(-60, 45) : t.d, keep = copy(); X.editTx(y); X.setF({d}); const r = attempt('edit interest', 1, X.saveTx); if (r === 'x') return; if (!r) return close();
+      if (d !== y.d) { t.own = d === t.d ? '' : d; for (const [, q] of all()) q.hot = 0; t.hot = 1; next = [edit2, edit2, edit2]; } back(r, keep);
+    };
+    const edit2 = () => { hot = 1; edit(); hot = 0; };
     const drop = () => {
       const e = pick(all()); if (!e) return; const [x, t, pay] = e, y = pay ? null : {...x, lent: x.lent.filter(q => q !== t)}, want = pay || (covered(y) && (!x.cu || !x.paid.length) && owe(y, END) >= -eps(x)), keep = copy(); X.editTx(find(t.key)); const r = attempt(pay ? 'delete repayment' : 'delete loan', want, X.dropTx); if (r === 'x') return; if (!r) return close();
       x[pay ? 'paid' : 'lent'] = x[pay ? 'paid' : 'lent'].filter(q => q !== t); m = m.filter(q => q.key !== t.key); g = g.filter(q => q.lent.length); back(r, keep);
     };
-    for (let i = 0, n = (usd ? 8 : 4) + R(7); i < n && !off; i++) (i < 2 ? lend : pick([lend, lend, repay, repay, repay, edit, edit, drop]))(), off || (rework(), split());
+    for (let i = 0, n = (usd ? 8 : 4) + R(7); (i < n || next.length) && !off; i++) (next.length ? next.shift() : i < 2 ? lend : pick([lend, lend, repay, repay, repay, edit, edit, drop, apart, apart]))(), off || (rework(), split());
     /* compare on several days, without touching the ledger: what is owed, the wallet, net worth, and the forecast to one fixed day */
     const H = C.addD(T, 75), raw = X.L.raw;
     for (const k of [0, 1, 9, 23, 41]) {
-      const t = C.addD(T, k); window.__now = at(t) + 9; X.derive(); const D = X.D(), side = dir => g.filter(x => x.dir === dir).reduce((a, x) => a + Math.max(0, owe(x, t, 'a')), 0), cash = d => 1e9 + m.reduce((a, q) => a + (q.d <= d ? q.v : 0), 0);
+      const t = C.addD(T, k); window.__now = at(t) + 9; X.derive(); const D = X.D(), side = dir => g.filter(x => x.dir === dir).reduce((a, x) => a + Math.max(0, owe(x, t, 'a')), 0), cash = d => 1e9 + m.reduce((a, q) => a + (q.d <= d ? q.v : 0), 0) - g.flatMap(x => x.paid.filter(t => t.own && t.w).map(t => ((t.own <= d) - (t.d <= d)) * (t.money - t.a) * sign(x))).reduce((a, v) => a + v, 0);
       let end = cash(H);
       for (const x of g) if (x.due) { const by = x.due < t ? t : x.due, later = x.paid.filter(p => p.d > by && (x.dir === 'lend' || p.w)).reduce((a, p) => a + p.a, 0), open = Math.max(0, owe(x, by, 'a')), other = x.dir === 'lend' ? later : Math.min(open, later); end -= Math.max(0, open - other) * sign(x); }
       const f = C.forecast({today: t, n: C.days(t, H), start: D.worth.free, wallets: D.wal, txs: D.tx, rec: [], debts: D.debts, cards: []}).end;
