@@ -1,5 +1,19 @@
 # Các phiên bản
 
+## 2.14.4 (bản TEST, chờ đánh giá độc lập vòng 5 và duyệt)
+**Vay nợ**
+- Đổi ngày một lần trả ngoại tệ: gốc và chênh lệch tỷ giá được tính lại theo ngày mới, giống hệt ghi thẳng vào ngày đó. Các lần trả sau cũng được tính lại. Hoàn tác được tất cả.
+- Sổ cũ đã lệch vì lỗi này: trang khoản nợ báo và có nút tính lại. App không tự sửa.
+- Đồng ý "Đổi hạn cả khoản" chỉ có giá trị cho đúng người, khoản nợ và ngày đã hỏi.
+
+**Thẻ**
+- Mỗi kỳ báo riêng số đã ghi trước và số còn thiếu. Kỳ chưa ghi trước vẫn có nút Ghi.
+
+**Dự báo**
+- Khoản định kỳ tách nhiều danh mục không còn bị tính thêm vào chi hằng ngày. Xóa phần mang liên kết thì phần còn lại vẫn giữ kỳ đó.
+- Nhận ra khoản định kỳ ghi tay theo tên và số tiền, không theo thứ tự nhập.
+- Trả thẻ này bằng thẻ khác sau ngày hạn chỉ bị trừ một lần.
+
 ## 2.14.3 (bản TEST, chờ đánh giá độc lập vòng 4 và duyệt)
 **Vay nợ**
 - Mọi lần vay, cho vay đều được lưu ngày và số tiền, kể cả khi không vào ví. Ghi trước hay ghi sau thì số nợ từng ngày vẫn như nhau.

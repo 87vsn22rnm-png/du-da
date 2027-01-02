@@ -30,6 +30,13 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14.4
+Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2, không có trường mới.
+
+- Lần trả ngoại tệ đã bị lệch do đổi ngày ở bản trước được giữ nguyên. Nếu ngoại tệ đã trả hết, trang khoản nợ có nút tính lại.
+- Khi ghi, sửa ngày hoặc xóa một lần vay, trả ngoại tệ, gốc của các lần trả từ ngày đó trở đi có thể được tính lại. Tiền thực trả không đổi. Hoàn tác được.
+- Hạ bản: 2.14.3 và 2.13 mở được sổ do 2.14.4 ghi, không đổi byte nào.
+
 ## V2.14.3
 Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2, không có trường mới.
 

@@ -58,3 +58,6 @@
 | 54 | Trả thẻ luôn trừ vào kỳ cũ nhất trước. Bấm Ghi ở kỳ mới khi kỳ cũ chưa trả thì tiền vẫn tính cho kỳ cũ, form có nhắc. Ngân hàng có thể phân bổ khác. | Trả kỳ cũ trước, đối chiếu sao kê |
 | 55 | Chi hằng ngày nhận ra khoản định kỳ ghi tay theo tên (trong khoảng nửa kỳ) hoặc đúng số tiền (lệch tối đa 3 ngày). Khoản thường ngày trùng đúng số tiền, ví, danh mục và gần ngày đó có thể bị bỏ ra, nhiều nhất một khoản mỗi kỳ. | Ghi khoản định kỳ bằng nút Ghi |
 | 56 | Sổ cũ có lần trả trước ngày vay được giữ nguyên, app chỉ báo ở Kiểm tra dữ liệu. | Sửa ngày lần trả |
+| 57 | Lần trả ngoại tệ bị lệch do đổi ngày ở bản trước 2.14.4: app chỉ nhận ra khi ngoại tệ đã trả hết. | Mở lần trả đó, đổi sang ngày khác rồi đổi lại |
+| 58 | Đổi ngày một lần trả nợ tiền Việt có lãi đi kèm: khoản lãi giữ ngày cũ. | Mở khoản lãi, sửa ngày |
+| 59 | Trả thẻ muộn bằng thẻ khác: dự báo trừ tiền vào ngày hạn của thẻ được trả, không phải hạn của thẻ nguồn. Tổng không đổi. | Sửa ngày trả về trước hạn |

@@ -2,6 +2,13 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14.4** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.4.
+- [ ] Vay 100 USD hôm nay và 100 USD tuần sau với hai tỷ giá khác nhau. Ghi trả 100 USD tuần sau rồi sửa về hôm nay: có thêm khoản chênh lệch tỷ giá, nợ hôm nay về 0.
+- [ ] Vay thêm của người đang có hạn khác, bấm "Đổi hạn cả khoản" rồi đổi tên người: app hỏi lại hoặc từ chối.
+- [ ] Thẻ có hai kỳ, ghi trước đủ kỳ cũ: kỳ cũ báo Đã ghi trước, kỳ mới vẫn có nút Ghi.
+- [ ] Trả thẻ này bằng thẻ khác sau ngày hạn: dự báo chỉ trừ một lần và báo trễ hạn.
+
 **Riêng V2.14.3** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.3.
 - [ ] Đi vay An 2.000.000 ngày mốt, không vào ví, rồi 1.000.000 hôm nay. Tài sản ròng hôm nay chỉ giảm 1.000.000.
