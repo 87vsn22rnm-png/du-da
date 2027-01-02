@@ -66,3 +66,6 @@
 | 63 | Khoản đi kèm đã có ngày riêng nhưng bị dời trùng ngày gốc trước 2.14.6, hoặc ví riêng trùng ví gốc trước 2.14.7: app không nhận ra, coi là đi theo. | Sau khi sửa lần trả, mở khoản đi kèm và đặt lại ngày hoặc ví. Từ đó app giữ riêng |
 | 65 | Chênh lệch tỷ giá về 0 thì bị xóa. Nếu có lại, nó theo ngày của lần trả. | Mở khoản chênh lệch, đặt lại ngày |
 | 66 | Đổi ví của lần trả tiền Việt trước 2.14.7: lãi vẫn ở ví cũ. App không đoán nên coi đó là ví riêng. | Mở khoản lãi, bấm "Ghi cùng ví lần trả" |
+| 67 | Dư Dả hôm nay tính gộp mọi ví đang dùng. Một ví có thể thiếu dù tổng đủ. | Chuyển tiền giữa các ví trước ngày trả |
+| 68 | Dư Dả hôm nay không trừ khoản vay chưa hẹn ngày và thẻ chưa đặt ngày sao kê. | Đặt ngày cho khoản vay và thẻ |
+| 69 | Ví tiết kiệm được tính là tiền khả dụng. | Ẩn ví đó nếu không muốn tính |

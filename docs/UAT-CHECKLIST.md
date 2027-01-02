@@ -2,6 +2,14 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.15.0** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.15.0.
+- [ ] Ngân hàng 3.000.000, khoản chi định kỳ 2.000.000 ngày mai, lương 10.000.000 ngày kia: gợi ý 333.000, tối đa 1.000.000.
+- [ ] Ghi một khoản chi hôm nay: số còn lại giảm đúng bằng khoản đó. Hoàn tác: về như cũ.
+- [ ] Đổi khoản chi định kỳ thành 5.000.000: gợi ý 0, báo thiếu 2.000.000.
+- [ ] Bấm con mắt: mọi số trong khu vực bị che.
+- [ ] Trên iPhone thật: chữ rõ, không tràn, cuộn mượt.
+
 **Riêng V2.14.7** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.7.
 - [ ] Trả nợ 2.100.000 cho khoản nợ 2.000.000 từ ngân hàng, rồi đổi ví lần trả sang tiền mặt: ngân hàng về như cũ, tiền mặt giảm 2.100.000. Hoàn tác: về như trước.

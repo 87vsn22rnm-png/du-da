@@ -1,6 +1,11 @@
 # Các phiên bản
 
-## 2.14.7 (bản TEST, chờ duyệt)
+## 2.15.0 (bản TEST, chờ duyệt)
+- Tổng quan có khu vực "Dư Dả hôm nay": gợi ý chi hôm nay, tiền khả dụng, khoản phải trả trước khi có tiền vào, số dự kiến cuối tháng.
+- Báo trước ngày và số tiền thiếu nếu không đủ trả khoản đến hạn.
+- Nút "Xem cách tính" cho xem từng bước.
+
+## 2.14.7 (bản TEST, đã nghiệm thu)
 - Đổi ví của lần trả hoặc thu nợ: khoản lãi đổi ví theo.
 - Khoản lãi hay chênh lệch tỷ giá đã chọn ví riêng thì đứng yên, kể cả khi hai ví từng trùng nhau. Form có nút "Ghi cùng ví lần trả" để đi theo trở lại.
 
