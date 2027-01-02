@@ -53,7 +53,7 @@ T('R09', 'Thẻ quá hạn hai kỳ: mỗi kỳ giữ đúng hạn và số ti�
   await p.clock.setFixedTime('2026-12-30T10:00:00'); await p.reload(); A.match(await page(p), /Trả thẻ VisaQuá hạn 35 ngày · 3\.000\.000.*Trả thẻ VisaQuá hạn 5 ngày · 1\.000\.000/); await p.click('.row:has(b:text-is("Visa"))'); A.match(await sh(p), /Quá hạn 4\.000\.000.*25\/11.*3\.000\.000.*25\/12.*1\.000\.000/); await close(p); A.match(await fore(p), /^6\.000\.000/);
 }, {docs: led({tm: TM, the: THE}, [E(3000000, '2026-11-05', 'the'), E(1000000, '2026-12-05', 'the')])});
 for (const [id, d] of [['R10a', {}], ['R10b', {cfg: {}}]]) T(id, `Sổ cũ rỗng ${JSON.stringify(d)}: mở bản mới thì ghi được ngay`, async p => {
-  await p.fill('#ob-tm', '1000000'); await p.click('text=Bắt đầu ghi sổ'); await add(p, 45000, 'Ăn uống'); A.equal((await txs(p)).length, 1); A.equal(await p.evaluate(() => localStorage.getItem('sotc-ver')), '"2.14.3"');
+  await p.fill('#ob-tm', '1000000'); await p.click('text=Bắt đầu ghi sổ'); await add(p, 45000, 'Ăn uống'); A.equal((await txs(p)).length, 1); A.equal(await p.evaluate(() => localStorage.getItem('sotc-ver')), '"2.14.4"');
 }, {docs: () => d});
 T('MIX', 'Nhiều nghiệp vụ cùng lúc, qua cuối năm: mỗi ngày số khả dụng thật khớp đúng dự báo đã lập từ 15/12', async p => {
   await fore(p, '30'); const day = {}; await p.focus('.plotl'); const read = async () => { const s = await p.textContent('.pick'); return s.match(/: (−?[\d.]+)/)[1]; }; for (let i = 30; i > 0; i--) { day[i] = await read(); await p.keyboard.press('ArrowLeft'); } await close(p); const was = JSON.stringify(await docs(p));
