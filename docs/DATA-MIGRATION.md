@@ -30,6 +30,12 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14.6
+Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2.
+
+- Trường mới `gd: 1` trên khoản lãi hoặc chênh lệch tỷ giá: người dùng đã đặt ngày riêng. Không có trường này thì chỉ coi là ngày riêng khi khác ngày gốc.
+- Hạ bản: 2.14.5 và 2.13 mở được sổ do 2.14.6 ghi, không đổi byte nào. 2.14.5 không dùng `gd`.
+
 ## V2.14.5
 Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2, không có trường mới.
 

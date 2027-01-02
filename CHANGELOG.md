@@ -1,5 +1,9 @@
 # Các phiên bản
 
+## 2.14.6 (bản TEST, chờ đánh giá độc lập vòng 7 và duyệt)
+- Thẻ có hạn trả trùng ngày sao kê kỳ sau: nhắc đúng ngày, có nút Ghi, dự báo trừ đúng ngày. Hay gặp ở cuối tháng 2 và khi đặt hai ngày bằng nhau.
+- Khoản lãi đã đặt ngày riêng đứng yên khi đổi ngày trả, kể cả khi hai ngày từng trùng nhau. Form có nút để khoản lãi đi theo trở lại. Áp dụng cả cho chênh lệch tỷ giá.
+
 ## 2.14.5 (bản TEST, chờ đánh giá độc lập vòng 6 và duyệt)
 **Vay nợ**
 - Đổi ngày trả hoặc thu nợ tiền Việt: khoản lãi đi kèm đổi ngày theo, số tiền giữ nguyên. Hoàn tác cùng nhau.

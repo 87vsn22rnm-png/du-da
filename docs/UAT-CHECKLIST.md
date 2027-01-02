@@ -2,6 +2,12 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14.6** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.6.
+- [ ] Thẻ đặt ngày sao kê và ngày hạn cùng là hôm nay, có khoản chi từ hơn một tháng trước: Sắp đến hạn báo hôm nay và có nút Ghi.
+- [ ] Trả nợ có lãi, đổi riêng ngày khoản lãi, đổi ngày trả cho trùng rồi đổi tiếp: khoản lãi đứng yên.
+- [ ] Mở khoản lãi đó, bấm "Ghi cùng ngày lần trả", Lưu, rồi đổi ngày trả: khoản lãi đi theo.
+
 **Riêng V2.14.5** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.5.
 - [ ] Trả nợ tiền Việt nhiều hơn số nợ, rồi đổi ngày lần trả sang tháng khác: khoản lãi sang cùng ngày. Hoàn tác thì cả hai về ngày cũ.
