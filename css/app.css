@@ -272,3 +272,8 @@ input::placeholder{color:var(--dim);opacity:.75}
 .row .ib{width:44px;height:44px;display:grid;place-items:center;color:var(--dim);flex:none}
 @media (max-width:360px){.jr{grid-template-columns:6px minmax(0,1fr) 4.2rem 32px;gap:6px}.jr .dot{width:6px}.jr .inp{padding-inline:9px}.jr .pc .inp{padding-right:1.4rem}.jr .pc i{right:.45rem}}
 .ck{width:1.6rem;height:1.6rem;border-radius:8px;border:2px solid var(--edge);display:grid;place-items:center;flex:none}.ck.on{background:var(--sel);border-color:var(--sel);color:var(--onsel)}.ck .ic{width:1rem;height:1rem}
+/* Dư Dả hôm nay */
+.tdy h2{font-size:1.22rem;font-weight:700;padding-bottom:8px}.tdy .n{color:var(--go2,var(--in))}.tdy .sub{font-size:.95rem;padding-top:2px}
+.tdy .al{display:flex;gap:8px;align-items:flex-start;padding-top:10px;font-weight:600;font-size:.95rem;line-height:1.4}.tdy .al svg,.tdy .al i{flex:none;margin-top:2px}
+.tdy dl{margin:12px 0 4px}.tdy dl>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;padding:9px 0;border-top:1px solid var(--line)}.tdy dt{min-width:0;flex:1 1 9rem}.tdy dt small{display:block;color:var(--dim);font-size:.85rem;line-height:1.35}.tdy dd{margin:0 0 0 auto;font-weight:700;white-space:nowrap}
+.tdy .btn.s{background:var(--bg);border:1px solid var(--edge);margin-top:8px}
