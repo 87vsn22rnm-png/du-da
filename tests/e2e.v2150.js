@@ -61,4 +61,23 @@ T('HN13', 'Sang ngày mới khi app đang mở: tính lại cho ngày mới', as
 T('HN14', '10.000 giao dịch: Tổng quan vẫn mở nhanh', async p => {
   await go(p, D2); await p.click('.add'); await pad(p, 50000); await p.click('.cg [role=radio] >> nth=0'); /* saving works everything out again */ const ms = await p.evaluate(async () => { const a = performance.now(); document.querySelector('.pad .ok, .sh.tx .ft .btn').click(); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - a; }); await gone(p); console.log('     HN14', Math.round(ms), 'ms'); A.ok(ms < 1500, String(ms)); A.ok((await card(p)).free !== 0);
 }, {docs: () => { const d = bk({wallets: {...NHO(3e9), ...VISA}, rec: {...LUONG, ...NHA(5e6, '2027-01-10')}}); for (let i = 0; i < 10000; i++) { const x = plusD(D2, -(i % 700)); (d['t' + x.slice(0, 7)] ||= {tx: {}}).tx['q' + i] = {k: 'e', c: 'an', w: i % 5 ? 'nh' : 'vi', a: 5e4 + i, d: x, s: i, n: 'k' + i}; } return d; }});
+/* 2.15.1: audit round 8 */
+const ANVAY = {x: {dir: 'lend', who: 'An', a: 5e6, d: '2026-12-01', due: '2027-01-05', s: 1}}, CHOVAY = {p: {k: 'x', b: 'x', p: 'An', o: -1, w: '', a: 5e6, d: '2026-12-01'}}, CHI = (a, d, w = 'nh') => ({k: 'e', c: 'mua', w, a, d, n: 'Mua hàng'});
+T('HN15', 'Ghi trước lần thu nợ có lãi qua màn hình: vẫn báo thiếu như trước khi ghi; hoàn tác, tải lại, khôi phục giữ đúng; số cuối tháng có tính cả lãi', async p => {
+  await go(p, D2); const a = await card(p), was = await book(p), bad = /Thiếu 50\.000 đ để trả các khoản đến hạn ngày 10\/1/; A.equal(a.say, 0); A.match(a.text, bad); await p.click('.row:has-text("Thu nợ An") .btn.q'); await again(p, 5100000); await p.selectOption('#tx-w', 'nh'); await p.fill('#tx-d', '2027-01-05'); await save(p); await gone(p);
+  const b = await card(p); A.equal(b.say, 0); A.match(b.text, bad); A.equal(b.end, a.end + 1e5); await p.click('text=Xem cách tính'); A.match(await sh(p), /Chưa tính 5\.100\.000\s*đ người khác hẹn trả, gồm cả lãi/); A.ok(!/Tiền vào gần nhất/.test(await sh(p))); await shut(p); await p.reload(); await p.waitForSelector('.net'); A.deepEqual(await card(p), b); await restore(p, 'HN15'); await home(p); A.deepEqual(await card(p), b); A.notEqual(await book(p), was);
+}, {docs: () => bk({wallets: NHO(3e6), debts: ANVAY}, {...CHOVAY, e: CHI(3050000, '2027-01-10')})});
+T('HN16', 'Chỉ có dư nợ thẻ ban đầu: không coi là sổ trống, báo thiếu đúng ngày trả thẻ', async p => {
+  await go(p, D2); const c = await card(p); A.deepEqual([c.say, c.free, c.due], [0, 0, 2e6]); A.match(c.text, /Thiếu 2\.000\.000 đ để trả các khoản đến hạn ngày 25\/1/); A.ok(!/Nhập số dư ví/.test(c.text));
+}, {docs: () => bk({wallets: {...NHO(0), vi: {...VISA.vi, pd: 25, o: -2e6, s: Date.parse('2027-01-02T08:00:00+07:00')}}})});
+T('HN17', 'Khi thiếu tiền, Cách tính nói rõ dù không chi thêm vẫn thiếu bao nhiêu, ngày nào; khi đủ thì vẫn nói đủ', async p => {
+  await go(p, D2); await p.click('text=Xem cách tính'); let t = (await sh(p)).replace(/\u00a0/g, ' '); A.match(t, /Dù không chi thêm, vẫn thiếu 2\.000\.000 đ vào ngày 10\/1\./); A.ok(!/không ngày nào thiếu|thì vẫn đủ trả/.test(t)); await shut(p);
+  await add(p, 100000, 'Ăn uống'); await home(p); A.equal((await card(p)).say, 0); await undo(p); await p.click('.nb button:has-text("Giao dịch")'); await home(p); A.equal((await card(p)).say, 0);
+}, {docs: () => bk({wallets: NHO(3e6), rec: {...NHA(5e6, '2027-01-10'), l: {...LUONG.l, a: 2e7, next: '2027-01-20', dd: 20}}})});
+T('HN18', 'Cách tính nói hũ Tiết kiệm vẫn tính vào mức chi, không còn hướng dẫn ẩn ví tiết kiệm; thẻ chưa đặt ngày được nhắc', async p => {
+  await go(p, D2); const c = await card(p); A.equal(c.say, 1e5); await p.click('text=Xem cách tính'); const t = await sh(p); A.match(t, /kể cả hũ Tiết kiệm, vẫn nằm trong tiền khả dụng và vẫn tính vào mức chi/); A.ok(!/Tài khoản tiết kiệm/.test(t)); A.match(t, /Thẻ Visa chưa đặt ngày sao kê/); A.match(t, /Giữ mức này thì không ngày nào thiếu tiền trả/);
+}, {docs: () => bk({wallets: {...NHO(3.1e6), vi: {n: 'Visa', t: 'credit', o: 0, s: 2}}}, {a: CHI(1e6, '2026-12-20', 'vi')})});
+T('HN19', 'Mua bằng thẻ rồi trả thẻ ngay trong ngày qua màn hình: số còn nên chi không giảm thêm', async p => {
+  await go(p, D2); const a = await card(p); A.equal(a.say, 7000); await p.click('.add'); await p.click('.sh [role=radio]:has-text("Chuyển")'); await pad(p, 93000); await p.selectOption('#tx-w', 'nh'); await p.selectOption('#tx-to', 'vi'); await save(p); await gone(p); const b = await card(p); A.equal(b.say, 7000); A.equal(b.free, a.free - 93000); A.match(b.text, /Đã chi 93\.000 đ/);
+}, {docs: () => bk({wallets: {...NHO(3.1e6), vi: {...VISA.vi, pd: 25}}}, {a: CHI(93000, D2, 'vi')})});
 };
