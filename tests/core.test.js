@@ -354,3 +354,63 @@ test('R09 each late statement keeps its own day and amount', () => {
   A.deepEqual(L([...two, qp(35e5, '2026-12-20')]), [['2026-11-25', 5e5], ['2026-12-25', 5e5]]); A.deepEqual(L([two[0], two[2]]), [['2026-10-25', 3e6], ['2026-12-25', 5e5]]); A.deepEqual(L([...two, qp(45e5, '2026-12-20')]), []);
   const f = QF([...two, qp(4e6, '2027-01-08')]); A.equal(f.end, 55e5); A.deepEqual(slip(f), [['2026-10-25', '2027-01-08', 3e6], ['2026-11-25', '2027-01-08', 1e6]]);
 });
+/* ---- V2.14.3, findings A to F of the third independent review ---- */
+const N2 = '2027-01-02', lx = (o, a, d, e) => ({k: 'x', b: 'd', o, a, w: '', d, ...e}), rng = s => n => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n; };
+test('A a debt by day does not depend on the order of entry', () => {
+  for (const [dir, o] of [['borrow', 1], ['lend', -1]]) for (const d of ['2027-01-05', N2]) {
+    const D = {id: 'd', dir, a: 3e6, d, due: '2027-01-08'}, l = [lx(o, 2e6, '2027-01-05'), lx(o, 1e6, N2)];
+    for (const t of [l, [...l].reverse()]) { A.equal(C.owedAt(D, t, '2027-01-01'), 0); A.equal(C.owedAt(D, t, N2), 1e6); A.equal(C.owedAt(D, t, '2027-01-05'), 3e6); A.equal(C.principal(D, t).bare, 0); }
+  }
+  /* an old ledger: the part with no entry counts from the day of the debt, and is told apart */
+  const p = C.principal({id: 'd', dir: 'borrow', a: 3e6, d: '2027-01-05'}, [lx(1, 2e6, '2027-01-05')]); A.equal(p.bare, 1e6); A.equal(p.raw(N2), 0); A.equal(p.raw('2027-01-05'), 3e6);
+});
+test('B never more repaid than lent by any day; what was so before does not block other changes', () => {
+  const D = {id: 'd', dir: 'borrow', a: 2e6, d: '2027-01-05'}, L = lx(1, 2e6, '2027-01-05'), P = l => C.principal(D, l), base = P([L]);
+  A.equal(C.overpaid(base, P([L, lx(-1, 2e6, '2027-01-03')])), '2027-01-03'); A.equal(C.overpaid(base, P([L, lx(-1, 2e6, '2027-01-05')])), ''); A.equal(C.overpaid(base, P([L, lx(-1, 2e6, '2027-01-06')])), '');
+  const old = P([L, lx(-1, 5e5, '2027-01-03')]); A.equal(C.overpaid(old, P([L, lx(-1, 5e5, '2027-01-03'), lx(-1, 5e5, '2027-01-07')])), ''); A.equal(C.overpaid(old, P([L, lx(-1, 6e5, '2027-01-03')])), '2027-01-03');
+  const two = P([L, lx(-1, 15e5, '2027-01-06')]); A.deepEqual(two.low('2027-01-05'), {v: 5e5, d: '2027-01-06'});
+});
+test('F what was lent after the due day has no due day: same end whatever day it is', () => {
+  const D = {id: 'd', who: 'An', dir: 'borrow', a: 3e6, d: '2026-12-10', due: '2027-01-08', left: 3e6}, tx = [lx(1, 2e6, '2027-01-12', {w: 'nh'})], W = [{id: 'nh', t: 'bank'}], f = (t, start) => C.forecast({today: t, n: C.days(t, '2027-02-01'), start, wallets: W, txs: tx, rec: [], debts: [D], cards: []}).end;
+  A.equal(f(N2, 1e7), 11e6); A.equal(f('2027-01-12', 12e6), 11e6); A.equal(C.principal(D, tx).due('2027-01-12'), 1e6); A.equal(C.owedAt(D, tx, '2027-01-12'), 3e6);
+});
+test('E an entry that cannot be added up counts nowhere; an opening balance may be below 0', () => {
+  for (const x of [{a: -500000}, {a: 0}, {a: 1000.5}, {a: 1e15}, {a: NaN}, {a: Infinity}, {a: '500000'}, {a: null}, {a: 5, cu: 'USD', ca: -1, cr: 1}, {a: 5, cu: 'USD', ca: 1, cr: 0}, {a: 5, cu: 'USD', ca: 1, cr: Infinity}]) {
+    const t = {k: 'e', c: 'mua', w: 'nh', d: '2027-01-01', ...x}, docs = {cfg: {}, 't2027-01': {tx: {x: t, ok: {k: 'i', a: 7, c: 'l', w: 'nh', d: '2027-01-01'}}}}; A.ok(!C.usable(t)); A.ok(C.badWhy(t)); if (t.cr === Infinity) continue; /* a file cannot hold it: it arrives as an empty rate */
+    const r = C.readBackup(C.makeBackup(docs, 'x'), true); A.equal(r.bad, 1); A.equal(r.n, 2); A.equal(r.bads[0].id, 'x'); A.ok(r.bads[0].why); A.throws(() => C.readBackup(C.makeBackup(docs, 'x')), /số tiền không hợp lệ/);
+  }
+  A.ok(C.usable({k: 'e', a: 1, d: '2027-01-01', cu: 'USD', ca: 0, cr: 26000})); A.equal(C.balances([{id: 'nh', o: -4e5}], []).nh, -4e5);
+});
+/* an own count of a card: buckets by due day, oldest first. A payment from a spendable wallet settles what has already fallen due before it touches the next one; a refund does not. */
+function rows(k, txs, today, end) {
+  const sd = d => { const [y, m, n] = d.split('-').map(Number), s = n <= k.st ? [y, m] : m === 12 ? [y + 1, 1] : [y, m + 1], u = k.pd > k.st ? s : s[1] === 12 ? [s[0] + 1, 1] : [s[0], s[1] + 1]; return `${u[0]}-${String(u[1]).padStart(2, '0')}-${String(k.pd).padStart(2, '0')}`; };
+  const b = {}, past = txs.filter(t => t.d <= today); let cr = 0; for (const t of past) if (t.k === 'e') b[sd(t.d)] = (b[sd(t.d)] || 0) + t.a; else cr += t.a;
+  const eat = (v, ok) => { for (const d of Object.keys(b).sort()) if (ok(d)) { const x = Math.min(v, b[d]); b[d] -= x; v -= x; } return v; }; cr = eat(cr, () => true);
+  const show = {}, fell = {}, fall = ok => { for (const d of Object.keys(b)) if (b[d] && ok(d)) { show[d] = (show[d] || 0) + b[d]; fell[d] = (fell[d] || 0) + b[d]; b[d] = 0; } };
+  for (const t of txs.filter(t => t.d > today && t.d <= end).sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : (x.k !== 'e') - (y.k !== 'e'))) {
+    fall(d => d < t.d); if (t.k === 'e') { const v = Math.min(cr, t.a); cr -= v; b[sd(t.d)] = (b[sd(t.d)] || 0) + t.a - v; continue; }
+    let v = t.a; if (t.k === 't') for (const d of Object.keys(fell).sort()) { const x = Math.min(v, fell[d]); fell[d] -= x; v -= x; } cr += eat(v, () => true);
+  }
+  fall(d => d <= end); return Object.entries(show).filter(([d, a]) => a && d <= end).sort();
+}
+test('C 3.000 random cards: each row is that statement alone, and the forecast takes the same', () => {
+  let many = 0, late2 = 0;
+  for (let z = 0; z < 3000; z++) {
+    const R = rng(91 + z * 7919), k = {id: 'the', t: 'credit', o: 0, st: 1 + R(28), pd: 1 + R(28)}; if (k.pd === k.st) k.pd = k.st % 28 + 1;
+    const today = C.addD('2026-12-20', R(60)), txs = Array.from({length: 1 + R(9)}, () => { const d = C.addD(today, R(140) - 110), a = (1 + R(40)) * 1e5, c = R(10); return c < 6 ? {k: 'e', a, c: 'mua', w: 'the', d} : c < 9 ? {k: 't', a, w: 'nh', to: 'the', d} : {k: 'i', a, c: 'hoan', w: 'the', d}; });
+    const K = {...k, ...C.card(k, txs, today)}, later = txs.filter(t => t.d > today), got = C.cardDue(K, later, new Set(['nh']), today).map(x => [x.d, x.a]), want = rows(k, txs, today, K.due < today ? today : K.due).filter(x => x[0] <= K.due);
+    A.deepEqual(got, want, JSON.stringify({z, k, today, txs})); many += got.length > 1; late2 += got.filter(x => x[0] < today).length > 1;
+    const f = C.forecast({today, n: 60, start: 0, wallets: [{id: 'nh', t: 'bank'}, k], txs, rec: [], debts: [], cards: [K]}), sum = (l, d) => l.reduce((s, x) => s + (d(x) ? 1 : 0) * (Array.isArray(x) ? x[1] : -x.a), 0); A.equal(sum(f.ev.filter(e => e.kind === 'card'), e => e.d <= (K.due < today ? today : K.due)), sum(got, () => true), 'forecast ' + z);
+  }
+  A.ok(many > 300 && late2 > 50, `${many} ${late2}`);
+});
+test('D everyday spending: an item on hold takes nothing out, one in use takes one entry a period at most', () => {
+  const W = [{id: 'tm', t: 'cash'}, {id: 'nh', t: 'bank'}], lunch = Array.from({length: 35}, (_, i) => ({k: 'e', a: 1e5, c: 'an', w: 'tm', n: 'Ăn trưa', d: C.addD(N2, -i - 1)})), r = {id: 'r', k: 'e', a: 1e5, c: 'an', w: 'nh', n: 'Đăng ký mua sữa', f: 'm', dd: 7, next: '2027-01-07'}, a = (rec, l = lunch) => C.dailySpend(l, rec, W, N2).a;
+  for (const rec of [[], [r], [{...r, off: true}], [{...r, w: 'tm', off: true}]]) A.equal(a(rec), 1e5);
+  /* a monthly bill typed by hand is still left out, by its name when the amount moved, and only once a month */
+  const bill = [['2026-12-09', 12e5]].map(([d, v]) => ({k: 'e', a: v, c: 'an', w: 'nh', n: 'đăng ký MUA SỮA', d})); A.equal(a([{...r, a: 1e6}], [...lunch, ...bill]), 1e5); A.ok(C.dailySpend([...lunch, ...bill, ...['2026-12-15', '2026-12-20'].map(d => ({...bill[0], d, a: 3e5}))], [{...r, a: 1e6}], W, N2).a > 1e5);
+  for (let z = 0; z < 500; z++) {
+    const R = rng(7 + z * 104729), l = Array.from({length: 60 + R(60)}, () => ({k: 'e', a: (1 + R(4)) * 1e5, c: ['an', 'mua'][R(2)], w: ['tm', 'nh'][R(2)], n: '', d: C.addD(N2, -1 - R(80))})), it = {id: 'r', k: 'e', a: (1 + R(4)) * 1e5, c: 'an', w: ['tm', 'nh'][R(2)], n: 'x', f: ['w', 'm'][R(2)], dd: 9, next: '2027-01-09'};
+    const none = C.dailySpend(l, [], W, N2), off = C.dailySpend(l, [{...it, off: true}], W, N2), on = C.dailySpend(l, [it], W, N2); A.deepEqual(off, none); A.ok(on.a <= none.a); const most = it.f === 'w' ? it.a / 7 : 2 * it.a / (7 * (on.weeks - 2)); A.ok(none.a - on.a <= most + 1001, JSON.stringify([z, none, on, it]));
+  }
+});

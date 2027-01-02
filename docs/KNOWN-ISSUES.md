@@ -50,7 +50,11 @@
 | 46 | Dự báo coi nợ và thẻ được trả đúng ngày đến hạn, kể cả khi lần trả được ghi cho ngày sau đó. | Có cảnh báo trễ hạn. Sửa ngày trả nếu đã đổi kế hoạch |
 | 47 | Trả thẻ từ ví đang ẩn sau ngày đến hạn: dự báo vẫn trừ tiền khả dụng vào ngày đến hạn. | Ghi lần trả trước hạn, hoặc hiện lại ví |
 | 48 | Khi trình duyệt không cho giữ bản cũ, app báo nhưng vẫn cho ghi tiếp, vì bản này không đổi cấu trúc sổ. | Sao lưu ra file |
-| 49 | Khoản vay thêm cho ngày tới, không vào ví, ghi bằng bản trước 2.14.2 đã cộng thẳng vào nợ hôm nay vì không lưu ngày. App không tự sửa. | Sửa số nợ rồi ghi lại lần vay thêm |
-| 50 | Vay thêm sau ngày hẹn cũ mà không đặt ngày hẹn mới: dự báo không có ngày để trừ phần thêm. | Đặt ngày hẹn mới khi vay thêm |
+| 49 | Khoản vay không vào ví ghi bằng bản trước 2.14.3 có thể không lưu ngày. Từ 2.14.3 mọi lần vay đều lưu ngày. Với sổ cũ, app báo phần không có ngày và cho đặt lại, nhưng nếu phần đó gồm nhiều lần vay khác ngày thì chỉ đặt được một ngày chung. | Mở khoản nợ, bấm Sửa, đặt ngày vay. Nhiều lần khác ngày thì ghi lại từng lần |
+| 50 | Từ 2.14.3 không tạo được lần vay sau hạn mà không chọn cách xử lý. Sổ cũ đã có thì phần vay sau hạn được coi là chưa có hạn: không báo quá hạn, không nằm trong dự báo, trang khoản nợ nói rõ. | Đặt ngày hẹn mới |
 | 51 | Hai cửa sổ ghi cách nhau vài mili giây: trình duyệt không cho khóa tuyệt đối `localStorage`. Khôi phục và nhập file có chờ và so lại, khoản ghi tay thì chỉ so lại. | Không ghi ở hai cửa sổ cùng một lúc |
 | 52 | Trình duyệt không có Web Locks (Safari trước 15.4): hai lần khôi phục cùng lúc chỉ được chặn bằng so lại. | Khôi phục ở một cửa sổ |
+| 53 | Sổ được cứu từ bản lưu có khoản lỗi: file sao lưu xuất ra khi chưa sửa các khoản đó sẽ bị từ chối lúc nhập lại. | Sửa hoặc xóa ở Kiểm tra dữ liệu trước khi sao lưu |
+| 54 | Trả thẻ luôn trừ vào kỳ cũ nhất trước. Bấm Ghi ở kỳ mới khi kỳ cũ chưa trả thì tiền vẫn tính cho kỳ cũ, form có nhắc. Ngân hàng có thể phân bổ khác. | Trả kỳ cũ trước, đối chiếu sao kê |
+| 55 | Chi hằng ngày nhận ra khoản định kỳ ghi tay theo tên (trong khoảng nửa kỳ) hoặc đúng số tiền (lệch tối đa 3 ngày). Khoản thường ngày trùng đúng số tiền, ví, danh mục và gần ngày đó có thể bị bỏ ra, nhiều nhất một khoản mỗi kỳ. | Ghi khoản định kỳ bằng nút Ghi |
+| 56 | Sổ cũ có lần trả trước ngày vay được giữ nguyên, app chỉ báo ở Kiểm tra dữ liệu. | Sửa ngày lần trả |

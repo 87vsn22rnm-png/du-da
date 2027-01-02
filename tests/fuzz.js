@@ -1,0 +1,100 @@
+/* Random loan ledgers, written through the app's own save functions and compared with a day-by-day count kept here on its own.
+   node tests/fuzz.js [ledgers] [seed]. Nothing is left out: every attempt is either accepted or refused, and both are checked. */
+const {ROOT, serve, chromium} = require('./lib');
+const N = +process.argv[2] || 3000, SEED = +process.argv[3] || 20270102, LANES = 4;
+const HOOK = '\nwindow.__t = {S, L, saveTx, dropTx, editTx, commit, change, setF, derive, fore: () => Core.forecast, D: () => D, pop};';
+/* runs in the page */
+function play({from, to, seed}) {
+  const X = window.__t, C = Core, DAY = 864e5, out = {ledgers: 0, tries: 0, ok: 0, refused: 0, compared: 0, same: 0, wrong: [], why: {}, kinds: {}}, J = JSON.stringify;
+  const clean = o => { if (!o || typeof o !== 'object') return o; const r = {}; for (const k of Object.keys(o).sort()) { const v = clean(o[k]); if (v !== null && v !== undefined && !(typeof v === 'object' && !Object.keys(v).length)) r[k] = v; } return r; };
+  for (let z = from; z < to; z++) {
+    let s = seed + z * 7919; const R = n => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n; }, pick = l => l[R(l.length)];
+    let off = 0; const bad = (what, o) => { off = 1; if (out.wrong.length < 12) out.wrong.push({z, what, ...o}); else out.more = (out.more || 0) + 1; };
+    const T = C.addD('2026-12-10', R(50)), at = d => Date.parse(d + 'T05:00:00Z'); let now = at(T);
+    const tick = () => { window.__now = ++now; };
+    tick(); X.S.sheets = []; X.S.toast = null; X.L.docs = {cfg: {started: true, wallets: {nh: {n: 'NH', t: 'bank', o: 1e9, s: 1}}}}; X.L.raw = J(X.L.docs); localStorage.setItem('sotc-may', X.L.raw); X.change();
+    /* the count kept here: g = debts {dir, who, cu, due, lent, paid}, m = money in the wallet [{d, v, key}] */
+    let g = [], m = [], seq = 0; out.ledgers++;
+    const sum = (l, d, f) => l.reduce((a, t) => a + (t.d <= d ? t[f] : 0), 0), F = x => x.cu ? 'ca' : 'a', owe = (x, d, f = F(x)) => sum(x.lent, d, f) - sum(x.paid, d, f), END = '2099-01-01', eps = x => x.cu ? .004 : 0;
+    const covered = x => x.paid.every(p => owe(x, p.d) >= -eps(x)), sign = x => x.dir === 'borrow' ? 1 : -1;
+    const copy = () => [g.map(x => ({...x, lent: x.lent.map(t => ({...t})), paid: x.paid.map(t => ({...t}))})), m.map(t => ({...t}))];
+    const ids = () => new Set(Object.values(X.L.docs).flatMap(d => Object.keys(d.tx || {}).filter(k => d.tx[k])));
+    const find = id => X.D().tx.find(t => t.id === id);
+    /* one attempt: what the app does must be what is expected, and a refusal must leave everything as it was */
+    const attempt = (name, want, go) => {
+      tick(); out.tries++; const was = X.L.raw, had = ids(), f0 = X.S.sheets.at(-1)?.f; X.S.toast = null; go(); const ok = !X.S.sheets.length, err = X.S.sheets.at(-1)?.f.err;
+      out.kinds[name + (ok ? ' +' : ' -')] = (out.kinds[name + (ok ? ' +' : ' -')] || 0) + 1;
+      if (ok !== !!want) { bad(name, {want, err}); return ok ? 'x' : null; }
+      if (!ok) { out.refused++; const k = (err || '').replace(/[\d.,/]+/g, '#').slice(0, 60); out.why[k] = (out.why[k] || 0) + 1; const f1 = X.S.sheets.at(-1).f; if (X.L.raw !== was) bad(name + ': refused but written'); if (!err) bad('no reason given'); if (f0 && ['a', 'd', 'who', 'due', 'w', 'n'].some(k => f0[k] !== f1[k])) bad('typed text lost'); return null; }
+      out.ok++; return {was, fresh: [...ids()].filter(i => !had.has(i))};
+    };
+    const close = () => { X.S.sheets = []; };
+    const back = (r, keep) => { /* undo, one time in six */
+      if (R(6)) return; const u = X.S.toast?.undo; if (!u) return bad('no undo'); tick(); if (!X.commit(u)) return bad('undo refused'); if (J(clean(X.L.docs)) !== J(clean(JSON.parse(r.was)))) bad('undo differs', {name: X.S.toast?.msg || r.name, a: J(clean(JSON.parse(r.was))), b: J(clean(X.L.docs))}); [g, m] = keep; out.kinds.undo = (out.kinds.undo || 0) + 1;
+    };
+    const day = (a, b) => C.addD(T, a + R(b - a + 1)), lend = () => {
+      const cu = R(4) ? '' : 'USD', cr = cu ? 24000 + R(3000) : 0, ca = cu ? (1 + R(40000)) / 100 : 0, a = cu ? Math.round(ca * cr) : (1 + R(5000)) * 1000, d = day(-60, 40), due = R(4) ? day(-20, 60) : '', dir = pick(['lend', 'borrow']), who = pick(['An', 'Bình']), w = pick(['nh', '']);
+      let sep = R(7) ? 0 : 1, due1 = due, okd; const mk = () => { X.S.sheets = [{t: 'tx', f: {k: 'x', m: dir, who, a, q: undefined, cu, ca, cr, w, d, due: due1, sep, okd, n: '', b: '', c: ''}}]; };
+      for (let i = 0; i < 4; i++) {
+        const o = sep ? null : g.find(x => x.dir === dir && x.who === who && x.cu === cu && owe(x, END) > eps(x) && owe(x, END, 'a') > 0), wrongDay = due1 && due1 < d, clash = o && (due1 && due1 !== o.due ? okd !== due1 : o.due && !due1 && o.due < d), want = !wrongDay && !clash, keep = copy(); mk();
+        const r = attempt('loan', want, X.saveTx); if (r === 'x') return;
+        if (r) { const key = r.fresh[0]; if (r.fresh.length !== 1) bad('loan without an entry of its own'); let x = o; if (!x) g.push(x = {dir, who, cu, due: due1, lent: [], paid: []}); if (due1) x.due = due1; x.lent.push({d, a, ca, key}); if (w) m.push({d, v: a * sign(x), key}); return back(r, keep); }
+        close(); if (wrongDay) due1 = R(2) ? '' : C.addD(d, R(30)); else if (due1 && o.lent.every(t => t.d <= due1) && R(2)) okd = due1; else sep = 1;
+      }
+    };
+    const repay = () => {
+      const l = X.D().debts.filter(d => d.left), d0 = pick(l); if (!d0) return; const x = g.find(x => x.lent.some(t => X.D().tx.find(y => y.id === t.key)?.b === d0.id)); if (!x) return bad('debt not known here');
+      const f = F(x), left = owe(x, END), d = day(-60, 45), w = pick(['nh', 'nh', '']), v = Math.max(x.cu ? .01 : 1, left * (R(3) ? R(100) / 100 : 1 + R(30) / 100)), amt = x.cu ? Math.round(v * 100) / 100 : Math.round(v), cr = x.cu ? 24000 + R(3000) : 0, a = x.cu ? Math.round(amt * cr) : amt, p = Math.min(amt, left);
+      const want = covered({...x, paid: [...x.paid, {d, [f]: p}]}), keep = copy(); X.S.sheets = [{t: 'tx', f: {k: 'x', m: x.dir === 'lend' ? 'collect' : 'repay', b: d0.id, a, cu: x.cu, ca: x.cu ? amt : 0, cr, w, d, n: '', c: '', who: '', due: ''}}];
+      const r = attempt('repay', want, X.saveTx); if (r === 'x') return; if (!r) return close();
+      const t = r.fresh.map(find).find(t => t.k === 'x'); x.paid.push({d, a: x.cu ? t.a : p, ca: x.cu ? p : 0, key: t.id, w}); if (!x.cu && t.a !== p) bad('principal', {want: p, got: t.a}); if (w) { m.push({d, v: -t.a * sign(x), key: t.id}); if (a !== t.a) m.push({d, v: -(a - t.a) * sign(x), key: t.id, g: 1}); } back(r, keep);
+    };
+    const all = () => g.flatMap(x => [...x.lent.map(t => [x, t, 0]), ...x.paid.map(t => [x, t, 1])]);
+    const edit = () => {
+      const e = pick(all()); if (!e) return; const [x, t, pay] = e, d = R(4) ? day(-60, 45) : t.d, a = x.cu || R(2) ? t.a : Math.max(1, Math.round(t.a * (20 + R(160)) / 100)), y = {...x, lent: x.lent.map(q => q === t ? {...q, d, a} : q), paid: x.paid.map(q => q === t ? {...q, d, a} : q)};
+      const want = covered(y) && owe(y, END) >= -eps(x) && !(!pay && d !== t.d && x.due && d > x.due), keep = copy(); X.editTx(find(t.key)); X.setF({d, a}); const r = attempt(pay ? 'edit repayment' : 'edit loan', want, X.saveTx); if (r === 'x') return; if (!r) return close();
+      t.d = d; t.a = a; for (const q of m) if (q.key === t.key && (!q.g || x.cu)) { q.d = d; if (!q.g) q.v = Math.sign(q.v) * a; } back(r, keep);
+    };
+    const drop = () => {
+      const e = pick(all()); if (!e) return; const [x, t, pay] = e, y = pay ? null : {...x, lent: x.lent.filter(q => q !== t)}, want = pay || (covered(y) && (!x.cu || !x.paid.length) && owe(y, END) >= -eps(x)), keep = copy(); X.editTx(find(t.key)); const r = attempt(pay ? 'delete repayment' : 'delete loan', want, X.dropTx); if (r === 'x') return; if (!r) return close();
+      x[pay ? 'paid' : 'lent'] = x[pay ? 'paid' : 'lent'].filter(q => q !== t); m = m.filter(q => q.key !== t.key); g = g.filter(q => q.lent.length); back(r, keep);
+    };
+    for (let i = 0, n = 4 + R(7); i < n && !off; i++) (i < 2 ? lend : pick([lend, lend, repay, repay, repay, edit, edit, drop]))();
+    /* compare on several days, without touching the ledger: what is owed, the wallet, net worth, and the forecast to one fixed day */
+    const H = C.addD(T, 75), raw = X.L.raw;
+    for (const k of [0, 1, 9, 23, 41]) {
+      const t = C.addD(T, k); window.__now = at(t) + 9; X.derive(); const D = X.D(), side = dir => g.filter(x => x.dir === dir).reduce((a, x) => a + Math.max(0, owe(x, t, 'a')), 0), cash = d => 1e9 + m.reduce((a, q) => a + (q.d <= d ? q.v : 0), 0);
+      let end = cash(H);
+      for (const x of g) if (x.due) { const by = x.due < t ? t : x.due, later = x.paid.filter(p => p.d > by && (x.dir === 'lend' || p.w)).reduce((a, p) => a + p.a, 0), open = Math.max(0, owe(x, by, 'a')), other = x.dir === 'lend' ? later : Math.min(open, later); end -= Math.max(0, open - other) * sign(x); }
+      const f = C.forecast({today: t, n: C.days(t, H), start: D.worth.free, wallets: D.wal, txs: D.tx, rec: [], debts: D.debts, cards: []}).end;
+      const own = dir => D.debts.reduce((a, d) => a + (d.dir === dir ? d.own : 0), 0), ref = {lend: side('lend'), borrow: side('borrow'), cash: cash(t), net: cash(t) + side('lend') - side('borrow'), end}, got = {lend: own('lend'), borrow: own('borrow'), cash: D.bal.nh, net: D.worth.net, end: f};
+      const usd = g.filter(x => x.cu).reduce((a, x) => a + Math.max(0, owe(x, t)), 0), usd1 = D.debts.reduce((a, d) => a + (d.cu ? d.cn : 0), 0);
+      out.compared++; if (J(ref) === J(got) && Math.abs(usd - usd1) < .006) out.same++; else bad('differs', {t, T, ref, got, usd, usd1, g: J(g)});
+      if (X.D().debts.some(d => d.loose)) bad('a part with no due day was made', {g: J(g)});
+    }
+    if (X.L.raw !== raw) bad('looking changed the ledger'); if (J(C.readBackup(C.makeBackup(X.L.docs, 'x')).docs) !== J(X.L.docs)) bad('backup differs');
+    if (C.health(X.L.docs, {cats: {}, wallets: {nh: 1}, debts: Object.fromEntries(X.D().debts.map(d => [d.id, d])), today: T}).list.some(x => x.kind === 'debt' || x.kind === 'bad')) bad('data check complains');
+    /* the same loans in any order give the same book */
+    if (z % 3 === 0) {
+      const dir = pick(['lend', 'borrow']), due = C.addD(T, 50), l = Array.from({length: 3 + R(3)}, () => ({a: (1 + R(900)) * 1000, d: day(-60, 49), w: pick(['nh', ''])})), sets = [l, [...l].sort((a, b) => a.d < b.d ? 1 : -1), [...l].sort((a, b) => a.d < b.d ? -1 : 1)].map(l => {
+        window.__now = at(T); X.S.sheets = []; X.L.docs = {cfg: {started: true, wallets: {nh: {n: 'NH', t: 'bank', o: 1e9, s: 1}}}}; X.L.raw = J(X.L.docs); localStorage.setItem('sotc-may', X.L.raw); X.change(); now = at(T);
+        for (const x of l) { tick(); X.S.sheets = [{t: 'tx', f: {k: 'x', m: dir, who: 'An', a: x.a, cu: '', ca: 0, cr: 0, w: x.w, d: x.d, due, n: '', b: '', c: ''}}]; X.saveTx(); if (X.S.sheets.length) bad('order: refused', {err: X.S.sheets.at(-1).f.err}); }
+        return J([0, 5, 20, 49].map(k => { const t = C.addD(T, k); window.__now = at(t); X.derive(); const D = X.D(); return [D.debts.map(d => [d.own, d.left, d.need]), D.worth.net, C.forecast({today: t, n: 60 - k, start: D.worth.free, wallets: D.wal, txs: D.tx, rec: [], debts: D.debts, cards: []}).end]; }));
+      });
+      out.orders = (out.orders || 0) + 1; if (new Set(sets).size > 1) bad('order matters', {sets});
+    }
+  }
+  return out;
+}
+(async () => {
+  const s = await serve({'/app/': ROOT}, {'app.js': t => t + HOOK}), b = await chromium.launch(), t0 = Date.now();
+  const parts = await Promise.all(Array.from({length: LANES}, async (_, i) => {
+    const c = await b.newContext({timezoneId: 'Asia/Ho_Chi_Minh', serviceWorkers: 'block'}), p = await c.newPage(); p.on('pageerror', e => { console.log('PAGE', e.message); process.exitCode = 1; });
+    await p.addInitScript(() => { const D0 = Date; window.__now = D0.parse('2026-12-15T05:00:00Z'); window.Date = class extends D0 { constructor(...a) { a.length ? super(...a) : super(window.__now); } static now() { return window.__now; } }; localStorage.setItem('sotc-may', JSON.stringify({cfg: {started: true, wallets: {nh: {n: 'NH', t: 'bank', o: 1, s: 1}}}})); });
+    await p.goto(s.url + '/app/'); await p.waitForSelector('.nb'); await p.waitForTimeout(500);
+    const a = Math.floor(N * i / LANES), z = Math.floor(N * (i + 1) / LANES), r = []; for (let k = a; k < z; k += 50) r.push(await p.evaluate(play, {from: k, to: Math.min(z, k + 50), seed: SEED})); return r;
+  }));
+  const o = parts.flat().reduce((m, x) => { for (const k of ['ledgers', 'tries', 'ok', 'refused', 'compared', 'same', 'orders']) m[k] = (m[k] || 0) + (x[k] || 0); m.wrong.push(...x.wrong); m.more = (m.more || 0) + (x.more || 0); for (const q of ['why', 'kinds']) for (const k in x[q]) m[q][k] = (m[q][k] || 0) + x[q][k]; return m; }, {wrong: [], why: {}, kinds: {}});
+  console.log(JSON.stringify({seed: SEED, ledgers: o.ledgers, tries: o.tries, accepted: o.ok, refused: o.refused, daysCompared: o.compared, daysSame: o.same, orderSets: o.orders, wrong: o.wrong.length + o.more})); console.log('kinds', o.kinds); console.log('reasons', o.why);
+  for (const w of o.wrong.slice(0, 5)) console.log('WRONG', JSON.stringify(w).slice(0, 1500)); await b.close(); s.stop(); console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s`); if (o.wrong.length || o.ledgers !== N) process.exitCode = 1;
+})().catch(e => { console.error(e); process.exit(2); });

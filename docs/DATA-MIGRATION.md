@@ -30,6 +30,15 @@
 ## V2.1
 Sổ không đổi cấu trúc. Thêm khóa `sotc-mk` (mã băm để bắt lỗi gõ sai mật khẩu sao lưu, không phải mật khẩu), `sotc-bk` (có dùng mật khẩu hay không), `sotc-nhac` (chu kỳ nhắc). File có mật khẩu chỉ mở được từ V2.1. Nếu quay lại V2.0, hãy tạo một file không mật khẩu trước.
 
+## V2.14.3
+Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2, không có trường mới.
+
+- Mỗi lần vay không vào ví nay luôn có giao dịch riêng (`k: x`, `w` trống). 2.14.2 đã dùng dạng này cho ngày tới, các bản cũ hơn đọc được.
+- **Có thể thấy số dư thay đổi:** nếu trong sổ đã có sẵn giao dịch âm, lẻ hoặc quá lớn (từ lần khôi phục ở bản trước) thì chúng không còn được tính. Khoản đó vẫn nằm nguyên trong sổ, xem ở Kiểm tra dữ liệu.
+- Phần nợ cũ không có giao dịch riêng vẫn tính từ ngày của khoản nợ. Trang khoản nợ nói rõ, bấm Sửa để đặt ngày đúng.
+- Lần vay cũ nằm sau ngày hẹn được giữ nguyên, coi là chưa có hạn.
+- Hạ bản: 2.14.2 và 2.13 mở được sổ do 2.14.3 ghi, không đổi byte nào. 2.13 không tính theo ngày nên số nợ của ngày tới được tính ngay, như trước đây.
+
 ## V2.14.2
 Không có bước chuyển đổi, không sửa dữ liệu cũ, SCHEMA vẫn là 2.
 

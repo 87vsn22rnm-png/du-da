@@ -1,5 +1,24 @@
 # Các phiên bản
 
+## 2.14.3 (bản TEST, chờ đánh giá độc lập vòng 4 và duyệt)
+**Vay nợ**
+- Mọi lần vay, cho vay đều được lưu ngày và số tiền, kể cả khi không vào ví. Ghi trước hay ghi sau thì số nợ từng ngày vẫn như nhau.
+- Không ghi, sửa được lần trả vào ngày chưa vay hoặc nhiều hơn số đã vay tính đến ngày đó. Dời, giảm, xóa, chuyển người một lần vay cũng được kiểm tra như vậy.
+- Vay thêm sau hạn cũ, hoặc đặt hạn khác hạn cũ: app hỏi đổi hạn cả khoản hay ghi thành khoản riêng. Hạn cũ không tự đổi.
+- Sổ cũ có phần nợ không lưu ngày, hoặc vay sau hạn: app nói rõ trong trang khoản nợ. Người dùng tự sửa được ngày, app không đoán.
+- "Vay thêm" ở khoản nào thì cộng vào đúng khoản đó khi có nhiều khoản cùng tên.
+
+**Thẻ**
+- Nút Ghi ở từng kỳ điền đúng số của kỳ đó. "Trả thẻ" trong trang thẻ vẫn là tổng. Form nói rõ thẻ được trừ vào kỳ cũ nhất trước.
+
+**Dự báo**
+- Chi hằng ngày: khoản định kỳ tạm dừng hoặc ở ví khác không còn làm mất các khoản chi thường ngày. Mỗi kỳ định kỳ chỉ bỏ ra nhiều nhất một khoản.
+
+**An toàn dữ liệu**
+- Bản lưu tự động có giao dịch không hợp lệ: báo số khoản, ngày, lý do, và chỉ thay sổ khi người dùng bật "Vẫn khôi phục để cứu dữ liệu".
+- Giao dịch có số tiền âm, bằng 0, lẻ hoặc quá lớn không được tính ở bất kỳ đâu. Mở, sửa, xóa được ở Kiểm tra dữ liệu, hoàn tác được.
+- Gõ số bằng bàn phím rời ngay khi bảng nhập vừa mở không còn mất số đầu.
+
 ## 2.14.2 (bản TEST, chờ đánh giá lại và duyệt)
 **An toàn dữ liệu**
 - Khôi phục hoặc nhập CSV trong khi cửa sổ khác đang ghi: app dừng, báo, không ghi đè. Hai cửa sổ cùng khôi phục thì chỉ một cửa sổ được thực hiện.

@@ -2,6 +2,13 @@
 
 Dùng số liệu giả. Bản TEST có sổ riêng, không đụng sổ chính.
 
+**Riêng V2.14.3** (số giả)
+- [ ] Cạnh tên app có nhãn TEST 2.14.3.
+- [ ] Đi vay An 2.000.000 ngày mốt, không vào ví, rồi 1.000.000 hôm nay. Tài sản ròng hôm nay chỉ giảm 1.000.000.
+- [ ] Bấm Ghi ở khoản của An, chọn ngày trước ngày vay: app từ chối, số và ghi chú đang nhập còn nguyên.
+- [ ] Thẻ có hai kỳ chưa trả: hai dòng ở Sắp đến hạn, mỗi nút Ghi điền số của dòng đó.
+- [ ] Khoản nợ có ngày hẹn, vay thêm sau ngày đó: app hỏi cách xử lý.
+
 **Riêng V2.14.2** (số giả)
 - [ ] Cạnh tên app có nhãn TEST 2.14.2.
 - [ ] Mở TEST ở hai tab. Ghi ở tab này, tab kia thấy ngay. Khôi phục file ở một tab: cả hai tab cùng đổi.

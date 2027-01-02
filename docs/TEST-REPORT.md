@@ -1,5 +1,10 @@
 # Báo cáo kiểm thử
 
+## 2.14.3
+63/63 test tính toán (57 cũ, 6 mới), 176/176 test trên app (152 cũ, 24 mới). Ngẫu nhiên: 2 lượt, mỗi lượt 3.000 sổ vay nợ ghi qua chính app (`node tests/fuzz.js 3000`), 3.000 thẻ. Script độc lập vòng 3: 13/13. Bảng Expected, Actual: [V2.14.3-REPORT.md](V2.14.3-REPORT.md).
+
+iPhone thật, Safari, Android thật, Claude DB với máy chủ thật: NOT TESTED.
+
 ## 2.14.2
 57/57 test tính toán (52 cũ, 5 mới), 151/151 test trên app (135 cũ, 16 mới). Bảng Expected, Actual: [V2.14.2-REPORT.md](V2.14.2-REPORT.md).
 
